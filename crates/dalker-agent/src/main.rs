@@ -21,6 +21,7 @@ mod diagnostics;
 mod listeners;
 mod settings;
 mod stream;
+mod stun;
 mod tls;
 
 use std::collections::HashMap;
@@ -56,7 +57,7 @@ fn main() -> Result<()> {
         Err(e) => (None, Some(e)),
     };
     let matches = Cli::command().get_matches();
-    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if matches!(cli.command, Some(Command::Diagnostics)) {
         use std::io::Write;
 
@@ -210,7 +211,24 @@ fn main() -> Result<()> {
         _ => false,
     })
     .map(|(_, key)| key)
-    .collect();
+    .collect::<Vec<_>>();
+    // STUN: the public servers unless `--stun` or `DALKER_STUN` say otherwise. Read from the
+    // environment directly, where an empty value (LAN only) is not the same as none.
+    let stun_from_flag =
+        matches.value_source("stun") == Some(clap::parser::ValueSource::CommandLine);
+    let stun = if stun_from_flag {
+        stun::Stun::from_list(&cli.stun)
+    } else {
+        stun::Stun::from_value(std::env::var(stun::KEY).ok().as_deref())
+    };
+    let mut pinned = pinned;
+    if stun_from_flag
+        || (std::env::var_os(stun::KEY).is_some() && !from_file.iter().any(|k| k == stun::KEY))
+    {
+        pinned.push(stun::KEY);
+    }
+    tracing::info!(mode = stun.mode(), servers = ?stun.servers(), "STUN");
+    cli.stun = stun.servers();
     let startup = listeners::Startup {
         web: cli.web == OnOff::On,
         bind: cli.bind,
@@ -625,7 +643,8 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
             "os": std::env::consts::OS,
             "capture": capture_name,
             "version": env!("CARGO_PKG_VERSION"),
-            "ice_servers": cli.stun,
+            // "ice_servers" is added by `info()`: the host can turn STUN on or off while the
+            // agent runs.
             // Viewers can send files to the host and fetch files from it.
             "files": true,
             // "stream", the most a viewer can ask for, is added by `info()`: the host can
@@ -765,6 +784,15 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
             limits,
             stream_pinned,
             move |l| engine.set_encoder(l.encoder()),
+        ));
+    }
+    if follow_file && !startup.pinned.contains(&stun::KEY) {
+        // STUN on or off (Dalker Settings): new viewers get the new servers.
+        let engine = Arc::clone(&signaling.engine);
+        tokio::spawn(stun::follow_config(
+            config.clone(),
+            cli.stun.clone(),
+            move |servers| engine.set_ice_servers(servers),
         ));
     }
     let (wanted_tx, wanted_rx) = watch::channel(startup.wanted());
@@ -1343,6 +1371,8 @@ impl SignalingHandler for Agent {
 
     fn info(&self) -> serde_json::Value {
         let mut info = self.info.clone();
+        // The same STUN/TURN servers as the host's side of the connection.
+        info["ice_servers"] = serde_json::json!(self.engine.ice_servers());
         // The most a viewer can ask for in its stream settings.
         let limits = self.engine.encoder();
         info["stream"] = serde_json::json!({

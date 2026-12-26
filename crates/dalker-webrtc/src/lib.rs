@@ -126,7 +126,10 @@ pub type FrameWatch = watch::Receiver<Option<Arc<RawFrame>>>;
 
 #[derive(Debug, Clone, Default)]
 pub struct WebRtcConfig {
-    /// STUN/TURN URLs, e.g. `stun:stun.l.google.com:19302`. Empty = LAN only.
+    /// STUN/TURN URLs, e.g. `stun:stun.l.google.com:19302`, in order of preference. Empty =
+    /// LAN only. Peer connections use the first [`PEER_STUN_LIMIT`] `stun:` URLs (see
+    /// [`peer_ice_servers`]); the public IP lookup tries them all. Changed later with
+    /// [`WebRtcEngine::set_ice_servers`].
     pub ice_servers: Vec<String>,
     /// Serve all ICE traffic from this single UDP port (makes port-forwarding,
     /// firewalls and QEMU `hostfwd=udp:...` possible). `None` = ephemeral ports.
@@ -177,74 +180,158 @@ impl SessionEnd {
 
 /// How long to wait for each STUN server's answer in [`discover_public_ip`].
 const STUN_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long [`discover_public_ip`] waits for one STUN server before it also asks the next.
+const STUN_STAGGER: Duration = Duration::from_secs(1);
 
 fn has_stun(urls: &[String]) -> bool {
     urls.iter().any(|u| u.starts_with("stun:"))
 }
 
-/// Asks the STUN server again every [`STUN_REFRESH`], or when a viewer failed to connect,
-/// and rebuilds the API for new sessions when the public IP changed. Running sessions keep
-/// theirs. Ends with the engine.
-async fn follow_public_ip(
-    stun: std::sync::Weak<PublicIp>,
-    api: std::sync::Weak<std::sync::RwLock<Arc<API>>>,
-    settings: ApiSettings,
-) {
+/// The most `stun:` servers a peer connection (the host's and the browser's) is given. Each
+/// one is asked during ICE gathering, which waits for the slowest, and they all report the
+/// same address: the rest of the list is only a fallback for the public IP lookup.
+pub const PEER_STUN_LIMIT: usize = 2;
+
+/// The servers a peer connection gets out of `urls`: the first [`PEER_STUN_LIMIT`] `stun:`
+/// URLs and every other (TURN) URL, in their order.
+pub fn peer_ice_servers(urls: &[String]) -> Vec<String> {
+    let mut stun = 0;
+    urls.iter()
+        .filter(|u| {
+            if !u.starts_with("stun:") {
+                return true;
+            }
+            stun += 1;
+            stun <= PEER_STUN_LIMIT
+        })
+        .cloned()
+        .collect()
+}
+
+/// Asks the STUN servers for the public IP at once, then again every [`STUN_REFRESH`], when
+/// a viewer failed to connect, or when the servers changed. New sessions offer the address it
+/// finds (see [`add_srflx_candidate`]); running sessions keep theirs. Ends with the engine.
+async fn follow_public_ip(stun: std::sync::Weak<PublicIp>) {
     let mut last_check = tokio::time::Instant::now();
+    let mut first = true;
     loop {
         let Some(s) = stun.upgrade() else { return };
-        let failed = tokio::select! {
-            _ = tokio::time::sleep(STUN_REFRESH) => false,
-            _ = s.check.notified() => true,
-        };
-        if failed {
-            // Many viewers failing at once ask once.
-            tokio::time::sleep_until(last_check + STUN_RETRY_MIN).await;
+        if !std::mem::take(&mut first) {
+            let failed = tokio::select! {
+                _ = tokio::time::sleep(STUN_REFRESH) => false,
+                _ = s.check.notified() => true,
+                _ = s.changed.notified() => false,
+            };
+            if failed {
+                // Many viewers failing at once ask once.
+                tokio::time::sleep_until(last_check + STUN_RETRY_MIN).await;
+            }
         }
         last_check = tokio::time::Instant::now();
-        let Some(ip) = discover_public_ip(&s.ice_servers).await else {
-            continue;
+        let servers = s.ice_servers.lock().unwrap().clone();
+        let ip = if has_stun(&servers) {
+            let Some(ip) = discover_public_ip(&servers).await else {
+                continue;
+            };
+            Some(ip)
+        } else {
+            // STUN was turned off: stop offering the address it found.
+            None
         };
-        if *s.current.lock().unwrap() == Some(ip) {
-            continue;
-        }
-        let Some(api) = api.upgrade() else { return };
-        match settings.build(&[ip.to_string()]) {
-            Ok(new) => {
-                let old = s.current.lock().unwrap().replace(ip);
-                tracing::info!(?old, new = %ip, "public IP changed; new viewers get the new address");
-                *api.write().unwrap() = Arc::new(new);
-            }
-            Err(e) => tracing::warn!(
-                "public IP changed to {ip}, but the WebRTC API could not be rebuilt: {e:#}"
-            ),
+        let old = std::mem::replace(&mut *s.current.lock().unwrap(), ip);
+        if old != ip {
+            tracing::info!(?old, new = ?ip, "public IP changed; new viewers get the new address");
         }
     }
 }
 
-/// Asks the first answering `stun:` server in `urls` for this host's public IPv4 address.
-/// `None` (logged) when there is no STUN server or none answers.
+/// Adds `ip:port` as a server-reflexive candidate to each media section of `sdp`, after its
+/// first IPv4 UDP host candidate, whose port is the single UDP port. The host candidates stay,
+/// so viewers on the LAN still connect directly; viewers elsewhere reach the public address,
+/// which the router forwards to that port.
+fn add_srflx_candidate(sdp: &str, ip: std::net::IpAddr) -> String {
+    let mut out = String::with_capacity(sdp.len() + 128);
+    let mut added = false;
+    for line in sdp.split_inclusive('\n') {
+        out.push_str(line);
+        if line.starts_with("m=") {
+            added = false;
+            continue;
+        }
+        if added || !line.starts_with("a=candidate:") {
+            continue;
+        }
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let host_udp = f.len() >= 8
+            && f[1] == "1"
+            && f[2].eq_ignore_ascii_case("udp")
+            && f[6] == "typ"
+            && f[7] == "host";
+        let Some(local) = host_udp
+            .then(|| f[4].parse::<std::net::IpAddr>().ok())
+            .flatten()
+            .filter(|local| local.is_ipv4() && *local != ip)
+        else {
+            continue;
+        };
+        let port = f[5];
+        // RFC 8445 priority: type preference 100 (server reflexive), local preference
+        // 65535, component 1.
+        let priority: u32 = (100 << 24) | (65535 << 8) | 255;
+        let eol = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
+        out.push_str(&format!(
+            "a=candidate:4242424242 1 udp {priority} {ip} {port} typ srflx raddr {local} rport {port}{eol}"
+        ));
+        added = true;
+    }
+    out
+}
+
+/// Asks the `stun:` servers in `urls`, in order, for this host's public IPv4 address. The
+/// next server is asked as soon as one fails, or once one has kept quiet for
+/// [`STUN_STAGGER`], so a dead server early in the list costs about a second rather than
+/// [`STUN_TIMEOUT`]; the first answer wins and later servers are not asked. `None` (logged)
+/// when there is no STUN server or none answers.
 async fn discover_public_ip(urls: &[String]) -> Option<std::net::IpAddr> {
-    let hosts: Vec<&str> = urls
+    let hosts: Vec<String> = urls
         .iter()
         .filter_map(|u| u.strip_prefix("stun:"))
-        .map(|h| h.split('?').next().unwrap_or(h))
+        .map(|h| h.split('?').next().unwrap_or(h).to_owned())
         .collect();
-    if hosts.is_empty() {
-        return None;
-    }
-    for host in hosts {
-        match tokio::time::timeout(STUN_TIMEOUT, stun_binding(host)).await {
-            Ok(Ok(ip)) => {
-                tracing::info!(stun = host, %ip, "discovered public IP");
-                return Some(ip);
-            }
-            Ok(Err(e)) => tracing::warn!(stun = host, "STUN request failed: {e:#}"),
-            Err(_) => tracing::warn!(stun = host, "STUN server did not answer"),
+    let mut hosts = hosts.into_iter().peekable();
+    hosts.peek()?;
+    // Dropped (aborting any request still out) when this returns.
+    let mut asking = tokio::task::JoinSet::new();
+    loop {
+        if let Some(host) = hosts.next() {
+            asking.spawn(async move {
+                let answer = tokio::time::timeout(STUN_TIMEOUT, stun_binding(&host)).await;
+                (host, answer)
+            });
+        }
+        let more = hosts.peek().is_some();
+        tokio::select! {
+            joined = asking.join_next() => match joined {
+                Some(Ok((host, Ok(Ok(ip))))) => {
+                    tracing::info!(stun = host, %ip, "discovered public IP");
+                    return Some(ip);
+                }
+                Some(Ok((host, Ok(Err(e))))) => {
+                    tracing::warn!(stun = host, "STUN request failed: {e:#}");
+                }
+                Some(Ok((host, Err(_)))) => tracing::warn!(stun = host, "STUN server did not answer"),
+                Some(Err(_)) => {}
+                None if more => {}
+                None => {
+                    tracing::warn!(
+                        "no public IP discovered; pass --public-ip for viewers outside the LAN"
+                    );
+                    return None;
+                }
+            },
+            _ = tokio::time::sleep(STUN_STAGGER), if more => {}
         }
     }
-    tracing::warn!("no public IP discovered; pass --public-ip for viewers outside the LAN");
-    None
 }
 
 /// Sends one STUN binding request to `host` (`name:port`, port 3478 when left out) and
@@ -347,21 +434,24 @@ impl ApiSettings {
 }
 
 /// The public IP asked of a STUN server (single UDP port, no `--public-ip`). It is asked
-/// again every [`STUN_REFRESH`] and after a viewer fails to connect, so a home connection
-/// whose address changes keeps working without a restart.
+/// again every [`STUN_REFRESH`], after a viewer fails to connect and when the servers change,
+/// so a home connection whose address changes keeps working without a restart.
 struct PublicIp {
-    ice_servers: Vec<String>,
+    ice_servers: std::sync::Mutex<Vec<String>>,
     current: std::sync::Mutex<Option<std::net::IpAddr>>,
     /// A viewer failed to connect: check now (rate limited by [`STUN_RETRY_MIN`]).
     check: tokio::sync::Notify,
+    /// The servers changed: check now.
+    changed: tokio::sync::Notify,
 }
 
 /// Shared WebRTC API object; one per process.
 pub struct WebRtcEngine {
-    /// Replaced (for new sessions only) when the public IP changes.
-    api: Arc<std::sync::RwLock<Arc<API>>>,
+    api: Arc<API>,
     stun: Option<Arc<PublicIp>>,
     config: WebRtcConfig,
+    /// `config.ice_servers` until [`Self::set_ice_servers`] replaces them.
+    ice_servers: std::sync::RwLock<Vec<String>>,
     /// The host's encoder settings (its limits for every viewer); starts as `config.encoder`.
     host_encoder: watch::Sender<EncoderSettings>,
     next_id: AtomicU64,
@@ -390,35 +480,26 @@ impl WebRtcEngine {
         let muxed = mux.is_some();
         let settings = ApiSettings { mux };
         // With a single UDP port webrtc-ice gathers no server-reflexive candidates, so the
-        // STUN servers would go unused: ask one for the public IP here and advertise it as
-        // the host candidate instead, as if it had been given with --public-ip.
-        let mut public_ips = config.public_ips.clone();
+        // STUN servers would go unused: ask them for the public IP here (in the background,
+        // so startup doesn't wait) and add it to each answer next to the host candidates.
+        // Followed even without STUN servers for now, as they can be turned on later.
         let mut stun = None;
-        if muxed && public_ips.is_empty() && has_stun(&config.ice_servers) {
-            let ip = discover_public_ip(&config.ice_servers).await;
-            if let Some(ip) = ip {
-                public_ips.push(ip.to_string());
-            }
-            stun = Some(Arc::new(PublicIp {
-                ice_servers: config.ice_servers.clone(),
-                current: std::sync::Mutex::new(ip),
+        if muxed && config.public_ips.is_empty() {
+            let s = Arc::new(PublicIp {
+                ice_servers: std::sync::Mutex::new(config.ice_servers.clone()),
+                current: std::sync::Mutex::new(None),
                 check: tokio::sync::Notify::new(),
-            }));
+                changed: tokio::sync::Notify::new(),
+            });
+            tokio::spawn(follow_public_ip(Arc::downgrade(&s)));
+            stun = Some(s);
         }
-        let api = Arc::new(std::sync::RwLock::new(Arc::new(
-            settings.build(&public_ips)?,
-        )));
-        if let Some(stun) = &stun {
-            tokio::spawn(follow_public_ip(
-                Arc::downgrade(stun),
-                Arc::downgrade(&api),
-                settings,
-            ));
-        }
+        let api = Arc::new(settings.build(&config.public_ips)?);
         Ok(Self {
             api,
             stun,
             host_encoder: watch::channel(config.encoder).0,
+            ice_servers: std::sync::RwLock::new(config.ice_servers.clone()),
             config,
             next_id: AtomicU64::new(1),
             files: None,
@@ -435,6 +516,28 @@ impl WebRtcEngine {
     /// start with them.
     pub fn set_encoder(&self, settings: EncoderSettings) {
         self.host_encoder.send_replace(settings);
+    }
+
+    /// The STUN/TURN servers peer connections use now (see [`peer_ice_servers`]); the
+    /// browser needs the same list.
+    pub fn ice_servers(&self) -> Vec<String> {
+        peer_ice_servers(&self.ice_servers.read().unwrap())
+    }
+
+    /// The public IP the STUN servers reported, which new sessions offer next to their host
+    /// candidates (single UDP port without `public_ips` only). `None` until one answers.
+    pub fn public_ip(&self) -> Option<std::net::IpAddr> {
+        self.stun.as_ref().and_then(|s| *s.current.lock().unwrap())
+    }
+
+    /// Replaces the STUN/TURN servers (empty = LAN only) for new sessions, and asks the new
+    /// ones for the public IP where the engine looks it up. Running sessions keep theirs.
+    pub fn set_ice_servers(&self, urls: Vec<String>) {
+        *self.ice_servers.write().unwrap() = urls.clone();
+        if let Some(stun) = &self.stun {
+            *stun.ice_servers.lock().unwrap() = urls;
+            stun.changed.notify_one();
+        }
     }
 
     /// Offers file transfers to viewers (their `"files"` channel), run as the user `access`
@@ -455,20 +558,19 @@ impl WebRtcEngine {
         control: mpsc::UnboundedSender<(SessionId, ControlMessage)>,
     ) -> Result<(String, Session)> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let ice_servers = self.ice_servers();
         let rtc_config = RTCConfiguration {
-            ice_servers: if self.config.ice_servers.is_empty() {
+            ice_servers: if ice_servers.is_empty() {
                 vec![]
             } else {
                 vec![RTCIceServer {
-                    urls: self.config.ice_servers.clone(),
+                    urls: ice_servers,
                     ..Default::default()
                 }]
             },
             ..Default::default()
         };
-        let api = Arc::clone(&self.api.read().unwrap());
-        let pc = Arc::new(api.new_peer_connection(rtc_config).await?);
-        drop(api);
+        let pc = Arc::new(self.api.new_peer_connection(rtc_config).await?);
 
         // Video track. Added before applying the offer so it binds to the
         // browser's recvonly video transceiver.
@@ -779,7 +881,10 @@ impl WebRtcEngine {
 
         tracing::info!(session = id, "session negotiated");
         Ok((
-            local.sdp,
+            match self.public_ip() {
+                Some(ip) => add_srflx_candidate(&local.sdp, ip),
+                None => local.sdp,
+            },
             Session {
                 id,
                 pc,
@@ -1023,6 +1128,15 @@ mod tests {
         drop(sender.join());
     }
 
+    /// Waits until the engine's public IP is `want`.
+    async fn public_ip_becomes(engine: &WebRtcEngine, want: Option<std::net::IpAddr>) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while engine.public_ip() != want {
+            assert!(Instant::now() < deadline, "public IP is not {want:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     #[tokio::test]
     async fn a_failed_viewer_refreshes_a_changed_public_ip() {
         let first: std::net::IpAddr = "203.0.113.7".parse().unwrap();
@@ -1036,26 +1150,108 @@ mod tests {
         })
         .await
         .unwrap();
-        let stun = engine.stun.clone().expect("STUN refresh is on");
-        assert_eq!(*stun.current.lock().unwrap(), Some(first));
-        let before = Arc::clone(&engine.api.read().unwrap());
-
-        // Same address: nothing is rebuilt.
-        stun.check.notify_one();
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert!(Arc::ptr_eq(&before, &engine.api.read().unwrap()));
+        public_ip_becomes(&engine, Some(first)).await;
 
         *reported.lock().unwrap() = second;
-        stun.check.notify_one();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while *stun.current.lock().unwrap() != Some(second) {
-            assert!(Instant::now() < deadline, "public IP was not refreshed");
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        assert!(
-            !Arc::ptr_eq(&before, &engine.api.read().unwrap()),
-            "new API for new viewers"
+        engine.stun.as_ref().unwrap().check.notify_one();
+        public_ip_becomes(&engine, Some(second)).await;
+    }
+
+    #[test]
+    fn the_public_ip_is_offered_next_to_the_host_candidates() {
+        let sdp = "v=0\r\n\
+                   m=video 9 UDP/TLS/RTP/SAVPF 102\r\n\
+                   a=candidate:1 1 udp 2130706431 192.168.1.5 8443 typ host\r\n\
+                   a=candidate:2 1 udp 2130706431 10.0.0.5 8443 typ host\r\n\
+                   a=end-of-candidates\r\n\
+                   m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n\
+                   a=candidate:1 1 udp 2130706431 192.168.1.5 8443 typ host\r\n";
+        let out = add_srflx_candidate(sdp, "203.0.113.7".parse().unwrap());
+        let srflx = "a=candidate:4242424242 1 udp 1694498815 203.0.113.7 8443 typ srflx \
+                     raddr 192.168.1.5 rport 8443\r\n";
+        assert_eq!(
+            out.matches(srflx).count(),
+            2,
+            "once per media section:\n{out}"
         );
+        assert!(
+            out.contains("192.168.1.5 8443 typ host\r\n") && out.contains("10.0.0.5 8443 typ host")
+        );
+        assert_eq!(out.replace(srflx, ""), sdp, "nothing else changes");
+        // A host that has the public address itself needs nothing more.
+        let public = add_srflx_candidate(sdp, "192.168.1.5".parse().unwrap());
+        assert_eq!(
+            public.matches("typ srflx raddr 10.0.0.5").count(),
+            1,
+            "only next to another host address"
+        );
+    }
+
+    #[test]
+    fn peer_connections_get_the_first_stun_servers_and_every_turn_server() {
+        let urls: Vec<String> = [
+            "stun:a.example:3478",
+            "turn:t.example:3478",
+            "stun:b.example:3478",
+            "stun:c.example:3478",
+            "turns:u.example:443",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            peer_ice_servers(&urls),
+            [
+                "stun:a.example:3478",
+                "turn:t.example:3478",
+                "stun:b.example:3478",
+                "turns:u.example:443"
+            ]
+        );
+        assert!(peer_ice_servers(&[]).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_silent_stun_server_falls_back_to_the_next() {
+        let ip: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+        // Takes the request and never answers.
+        let silent = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let silent_port = silent.local_addr().unwrap().port();
+        let port = fake_stun(Arc::new(std::sync::Mutex::new(ip))).await;
+        let started = Instant::now();
+        let found = discover_public_ip(&[
+            format!("stun:127.0.0.1:{silent_port}"),
+            format!("stun:127.0.0.1:{port}"),
+        ])
+        .await;
+        assert_eq!(found, Some(ip));
+        assert!(
+            started.elapsed() < STUN_TIMEOUT,
+            "the next server is asked before the first one times out"
+        );
+        assert_eq!(discover_public_ip(&["turn:127.0.0.1:1".into()]).await, None);
+        drop(silent);
+    }
+
+    #[tokio::test]
+    async fn stun_can_be_turned_on_and_off_while_running() {
+        let ip: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+        let port = fake_stun(Arc::new(std::sync::Mutex::new(ip))).await;
+        let engine = WebRtcEngine::new(WebRtcConfig {
+            udp_port: Some(0),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert!(engine.stun.is_some(), "followed without servers too");
+        assert_eq!(engine.public_ip(), None);
+        assert!(engine.ice_servers().is_empty());
+
+        engine.set_ice_servers(vec![format!("stun:127.0.0.1:{port}")]);
+        assert_eq!(engine.ice_servers(), [format!("stun:127.0.0.1:{port}")]);
+        public_ip_becomes(&engine, Some(ip)).await;
+        engine.set_ice_servers(Vec::new());
+        public_ip_becomes(&engine, None).await;
+        assert!(engine.ice_servers().is_empty());
     }
 
     #[test]

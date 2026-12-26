@@ -148,13 +148,30 @@ fn safe_config(values: &BTreeMap<String, String>) -> String {
             "DALKER_COOKIE_SECURE" if matches!(value.as_str(), "auto" | "on" | "off") => {
                 Some(value.clone())
             }
+            // Whether STUN is on, and how many servers: their URLs may hold TURN credentials.
+            crate::stun::KEY => Some(stun_summary(&crate::stun::Stun::from_value(Some(value)))),
             _ => None,
         };
         if let Some(safe) = safe {
             let _ = writeln!(text, "{key}={safe}");
         }
     }
+    if !values.contains_key(crate::stun::KEY) {
+        let default = stun_summary(&crate::stun::Stun::Default);
+        let _ = writeln!(text, "{}={default}", crate::stun::KEY);
+    }
     text
+}
+
+fn stun_summary(stun: &crate::stun::Stun) -> String {
+    match stun {
+        crate::stun::Stun::Default => "default (public servers)".into(),
+        crate::stun::Stun::Off => "off".into(),
+        crate::stun::Stun::Custom(urls) => match urls.len() {
+            1 => "custom, 1 server".into(),
+            n => format!("custom, {n} servers"),
+        },
+    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -319,7 +336,15 @@ mod tests {
         );
         assert_eq!(
             safe_config(&config.into_iter().collect()),
-            "DALKER_BIND=specific interface, port 8742\nDALKER_WEB=on\n"
+            "DALKER_BIND=specific interface, port 8742\nDALKER_STUN=custom, 1 server\nDALKER_WEB=on\n"
+        );
+        assert_eq!(
+            safe_config(&cli::parse_config("DALKER_WEB=on").into_iter().collect()),
+            "DALKER_WEB=on\nDALKER_STUN=default (public servers)\n"
+        );
+        assert_eq!(
+            safe_config(&cli::parse_config("DALKER_STUN=off").into_iter().collect()),
+            "DALKER_STUN=off\n"
         );
     }
 

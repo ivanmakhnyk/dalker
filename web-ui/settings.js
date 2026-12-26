@@ -107,6 +107,7 @@ function render(s) {
     $("pw-hint").textContent = tr("settings.pw.hint", { n: s.min_password });
     $("web-port-default").textContent = tr("settings.default", { port: 8742 });
     renderStream(s.stream);
+    renderStun(s.stun);
     renderSharing(s.screen_sharing);
   }
 
@@ -313,6 +314,36 @@ $("stream-apply").addEventListener("click", async () => {
   } catch (err) {
     $("stream-error").textContent = err.message;
     validateStream();
+  }
+});
+
+// ---------------------------------------------------------------- STUN
+
+// Public STUN servers let viewers on other networks connect directly. On: the defaults (no
+// DALKER_STUN) or the config file's own list; off: DALKER_STUN=off, LAN only.
+function renderStun(st) {
+  if (!st) return;
+  const on = st.mode !== "off";
+  setSwitch("stun-enabled", on);
+  $("stun-hint").textContent = tr(st.mode === "custom" ? "settings.stun.customHint"
+    : on ? "settings.stun.onHint" : "settings.stun.offHint");
+  $("stun-servers").hidden = !on;
+  $("stun-servers").textContent = st.servers.map((u) => u.replace(/^(turns?:)[^@]*@/, "$1…@")).join(" · ");
+}
+
+$("stun-enabled").addEventListener("change", async (e) => {
+  const sw = e.target;
+  sw.dataset.pending = "1";
+  sw.disabled = true;
+  try {
+    applyResult(await api("POST", "/api/settings/stun", { enabled: sw.checked }),
+      tr(sw.checked ? "settings.stun.on" : "settings.stun.off"));
+  } catch (err) {
+    sw.checked = !sw.checked;
+    message(err.message, false);
+  } finally {
+    delete sw.dataset.pending;
+    sw.disabled = false;
   }
 });
 

@@ -125,6 +125,7 @@ impl Api {
             .route("/api/settings/password", post(set_password))
             .route("/api/settings/mcp", post(set_mcp))
             .route("/api/settings/stream", post(set_stream))
+            .route("/api/settings/stun", post(set_stun))
             .route("/api/settings/tokens", post(create_token))
             .route(
                 "/api/settings/tokens/{id}",
@@ -307,6 +308,10 @@ pub fn state_json(api: &Api, saved: &Saved) -> Value {
                 "bitrate_kbps": [stream::MIN_BITRATE_KBPS, stream::MAX_BITRATE_KBPS],
                 "max_width": [stream::MIN_MAX_WIDTH, stream::MAX_MAX_WIDTH],
             },
+        },
+        "stun": {
+            "mode": saved.stun.mode(),
+            "servers": saved.stun.servers(),
         },
         "tokens": token_rows,
         "min_password": MIN_PASSWORD_LEN,
@@ -593,6 +598,25 @@ async fn set_stream(State(api): ApiState, headers: HeaderMap, Json(body): Json<V
     .await
 }
 
+/// Public STUN servers on (`DALKER_STUN` removed, so the defaults apply) or off
+/// (`DALKER_STUN=off`, LAN only). New viewers get the change; open streams keep theirs.
+async fn set_stun(State(api): ApiState, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    guarded(api, headers, true, move |api| {
+        let on = body["enabled"]
+            .as_bool()
+            .ok_or_else(|| bad("Say whether STUN is on."))?;
+        let key = crate::stun::KEY.to_owned();
+        let saved = if on {
+            saved_or_500(api.edit(&[], &[key]))?
+        } else {
+            saved_or_500(api.edit(&[(key, "off".to_owned())], &[]))?
+        };
+        tracing::info!(on, "STUN changed in the settings");
+        Ok(json!({ "state": state_json(api, &saved) }))
+    })
+    .await
+}
+
 async fn set_password(
     State(api): ApiState,
     headers: HeaderMap,
@@ -834,6 +858,31 @@ mod tests {
             text.contains("DALKER_BIND=0.0.0.0:9000") && text.contains("DALKER_MCP=on"),
             "{text}"
         );
+
+        // STUN: public servers unless turned off.
+        let (_, v) = call(&app, "GET", "/api/settings", Value::Null).await;
+        assert_eq!(v["stun"]["mode"], "default");
+        assert_eq!(v["stun"]["servers"][0], "stun:stun.cloudflare.com:3478");
+        let (s, v) = call(
+            &app,
+            "POST",
+            "/api/settings/stun",
+            json!({"enabled": false}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["state"]["stun"], json!({"mode": "off", "servers": []}));
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("DALKER_STUN=off"));
+        let (s, v) = call(&app, "POST", "/api/settings/stun", json!({"enabled": true})).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["state"]["stun"]["mode"], "default");
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("DALKER_STUN"));
+        let (s, _) = call(&app, "POST", "/api/settings/stun", json!({})).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
 
         // Stream limits.
         let (_, v) = call(&app, "GET", "/api/settings", Value::Null).await;
@@ -1092,6 +1141,7 @@ mod tests {
         for (uri, body) in [
             ("/api/settings/web", json!({"enabled": false})),
             ("/api/settings/stream", json!({"fps": 60})),
+            ("/api/settings/stun", json!({"enabled": false})),
             ("/api/settings/mcp", json!({"enabled": true})),
             (
                 "/api/settings/password",

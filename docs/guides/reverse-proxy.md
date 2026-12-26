@@ -37,19 +37,29 @@ DALKER_UDP_PORT=8744
 DALKER_PUBLIC_IP=203.0.113.7
 ```
 
-Instead of a fixed `DALKER_PUBLIC_IP`, Dalker can ask a public STUN server for the address, which
-suits a home connection whose IP changes. It asks when it starts, again every 10 minutes, and
-when a viewer fails to connect; new viewers get the new address without a restart:
+Without a fixed `DALKER_PUBLIC_IP`, Dalker asks public STUN servers for the address, which suits
+a home connection whose IP changes. It uses `stun:stun.cloudflare.com:3478` first and falls back
+to `stun:stun.l.google.com:19302`, `stun:stun.nextcloud.com:443`,
+`stun:global.stun.twilio.com:3478` and `stun:stun1`…`stun4.l.google.com:19302` when a server
+doesn't answer. It asks when it starts, again every 10 minutes, and when a viewer fails to
+connect; new viewers get the new address without a restart. The address is offered next to the
+host's LAN addresses, so viewers on the same network still connect directly:
 
 ```ini
 DALKER_UDP_PORT=8744
-DALKER_STUN=stun:stun.l.google.com:19302
+# Optional: your own STUN servers in place of the public ones (comma-separated).
+#DALKER_STUN=stun:stun.example.org:3478
 ```
 
+Asking a STUN server tells its operator the host's public IP, and each viewer's browser asks the
+first two servers too. `DALKER_STUN=off` (or **Use public STUN servers** off in Dalker Settings)
+keeps Dalker from asking anyone; set `DALKER_PUBLIC_IP` then.
+
 Either way, forward that UDP port on the router to the host (`UDP 8744 → the host's LAN IP`).
-Viewers on the same network then reach the host through the router's public address too, which
-needs the router to support NAT loopback (most do). If your provider gives the router no public
-IP (carrier-grade NAT), no port forward can work; use a VPN to your network instead.
+With `DALKER_PUBLIC_IP`, viewers on the same network reach the host through the router's public
+address too, which needs the router to support NAT loopback (most do). If your provider gives the
+router no public IP (carrier-grade NAT), no port forward can work; use a VPN to your network
+instead.
 
 ## Settings
 
