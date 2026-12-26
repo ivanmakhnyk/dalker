@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "モニターを表示",
   "viewer.monitor.primary": "メイン",
+  "viewer.monitor.all": "すべてのモニター",
   "viewer.monitor.note": "このホストを見ている全員に、選んだモニターが表示されます。",
   "viewer.monitor.failed": "モニターを切り替えられませんでした: {error}",
 

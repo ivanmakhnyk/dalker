@@ -1,6 +1,6 @@
 //! Linux backends: screen capture, `/dev/uinput` injection and the red border.
 //!
-//! * X11: the root window (MIT-SHM, `GetImage` fallback) and an X11 overlay window, reached
+//! * X11: a monitor or the whole root window (MIT-SHM, `GetImage` fallback) and an X11 overlay window, reached
 //!   through `$DISPLAY` (+ `$XAUTHORITY` when running as a service).
 //! * GNOME (Wayland or Xorg): Mutter's screen cast and the Dalker Shell extension ([`gnome`]).
 //! * Other Wayland desktops (KDE Plasma, sway, Hyprland...): the xdg-desktop-portal screen
@@ -17,7 +17,7 @@ mod overlay;
 pub mod portal;
 pub mod wayland;
 
-pub use capture::X11Capturer;
+pub use capture::{monitors as x11_monitors, X11Capturer};
 pub use input::UinputInjector;
 pub use overlay::BorderOverlay;
 

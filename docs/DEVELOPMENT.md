@@ -276,7 +276,7 @@ session at login; the installer starts it for whoever is signed in right away.
 
 | Piece | How |
 |-------|-----|
-| Capture | ScreenCaptureKit (`SCStream`) on the main display, at physical (Retina) resolution |
+| Capture | ScreenCaptureKit (`SCStream`) on the main display or the one a viewer picks, at physical (Retina) resolution; "all monitors" is one stream per display at its size in points, drawn side by side |
 | Input | `CGEventPost` at the HID level; Insert = Help, PrintScreen = F13, ScrollLock = F14 |
 | Border | four click-through AppKit windows above everything, on every Space, kept out of the stream |
 | Clipboard | `NSPasteboard` text |

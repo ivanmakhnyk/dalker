@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Afficher l'écran",
   "viewer.monitor.primary": "principal",
+  "viewer.monitor.all": "Tous les écrans",
   "viewer.monitor.note": "Toutes les personnes qui regardent cet hôte voient l'écran choisi.",
   "viewer.monitor.failed": "Impossible de changer d'écran : {error}",
 

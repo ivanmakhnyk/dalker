@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Показване на монитор",
   "viewer.monitor.primary": "основен",
+  "viewer.monitor.all": "Всички монитори",
   "viewer.monitor.note": "Всички, които гледат този хост, виждат избрания от вас монитор.",
   "viewer.monitor.failed": "Мониторът не можа да се смени: {error}",
 

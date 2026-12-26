@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "عرض الشاشة",
   "viewer.monitor.primary": "الرئيسية",
+  "viewer.monitor.all": "كل الشاشات",
   "viewer.monitor.note": "يرى كل من يشاهد هذا المضيف الشاشة التي تختارها.",
   "viewer.monitor.failed": "تعذّر تبديل الشاشة: {error}",
 

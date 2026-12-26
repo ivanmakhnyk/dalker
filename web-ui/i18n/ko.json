@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "모니터 표시",
   "viewer.monitor.primary": "기본",
+  "viewer.monitor.all": "모든 모니터",
   "viewer.monitor.note": "이 호스트를 보는 모든 사람에게 선택한 모니터가 표시됩니다.",
   "viewer.monitor.failed": "모니터를 전환하지 못했습니다: {error}",
 

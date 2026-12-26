@@ -153,6 +153,10 @@ impl SendInputInjector {
     /// capture starts or changes size, and when another monitor is chosen.
     fn locate_monitor(&mut self) {
         self.desk = Area::virtual_desktop();
+        if self.monitor.as_deref() == Some(dalker_core::ALL_MONITORS) {
+            self.area = self.desk;
+            return;
+        }
         let monitors = super::monitors();
         self.area = match dalker_core::MonitorInfo::pick(&monitors, self.monitor.as_deref()) {
             Some(m) => Area {

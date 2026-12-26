@@ -194,7 +194,7 @@ function renderMonitors() {
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", String(m.id === info.monitor));
     const name = document.createElement("span");
-    name.textContent = m.name || m.id;
+    name.textContent = m.id === "all" ? tr("viewer.monitor.all") : (m.name || m.id);
     const size = document.createElement("kbd");
     size.textContent = `${m.width}×${m.height}` + (m.primary ? ` · ${tr("viewer.monitor.primary")}` : "");
     b.append(name, size);

@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Прикажи монитор",
   "viewer.monitor.primary": "главни",
+  "viewer.monitor.all": "Сви монитори",
   "viewer.monitor.note": "Сви који гледају овај рачунар виде монитор који изаберете.",
   "viewer.monitor.failed": "Монитор није могуће променити: {error}",
 

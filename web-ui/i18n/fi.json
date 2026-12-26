@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Näytä näyttö",
   "viewer.monitor.primary": "ensisijainen",
+  "viewer.monitor.all": "Kaikki näytöt",
   "viewer.monitor.note": "Kaikki tätä isäntää katsovat näkevät valitsemasi näytön.",
   "viewer.monitor.failed": "Näyttöä ei voitu vaihtaa: {error}",
 

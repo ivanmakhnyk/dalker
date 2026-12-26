@@ -508,17 +508,31 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
         CaptureMode::Mock => {
             let inj = MockInjector::new();
             let (w, h, fps) = (cli.mock_width, cli.mock_height, cli.fps);
-            let several = cli.mock_monitors > 1;
+            let mock_monitors = cli.mock_monitors;
+            let several = mock_monitors > 1;
             let paired = inj.clone();
             (
                 Box::new(move |monitor: Option<&str>| {
-                    let mut cap = MockCapturer::new(w, h, fps).with_injector(&paired);
-                    if several {
-                        // "mock-2" → "DISPLAY 2"
-                        let n = monitor.and_then(|m| m.strip_prefix("mock-")).unwrap_or("1");
-                        cap = cap.with_label(&format!("Display {n}"));
+                    let one = |n: u32| {
+                        let cap = MockCapturer::new(w, h, fps).with_injector(&paired);
+                        if several {
+                            cap.with_label(&format!("Display {n}"))
+                        } else {
+                            cap
+                        }
+                    };
+                    if several && monitor == Some(dalker_core::ALL_MONITORS) {
+                        let parts = (1..=mock_monitors)
+                            .map(|n| (Box::new(one(n)) as Box<dyn ScreenCapturer>, (n - 1) * w, 0))
+                            .collect();
+                        return Ok(Box::new(dalker_core::CompositeCapturer::new(parts)?) as _);
                     }
-                    Ok(Box::new(cap) as _)
+                    // "mock-2" → "DISPLAY 2"
+                    let n = monitor
+                        .and_then(|m| m.strip_prefix("mock-"))
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(1);
+                    Ok(Box::new(one(n)) as _)
                 }),
                 Some(Box::new(inj)),
             )

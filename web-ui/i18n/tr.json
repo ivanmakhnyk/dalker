@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Monitörü göster",
   "viewer.monitor.primary": "birincil",
+  "viewer.monitor.all": "Tüm monitörler",
   "viewer.monitor.note": "Bu ana bilgisayarı izleyen herkes seçtiğiniz monitörü görür.",
   "viewer.monitor.failed": "Monitör değiştirilemedi: {error}",
 

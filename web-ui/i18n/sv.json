@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Visa skärm",
   "viewer.monitor.primary": "primär",
+  "viewer.monitor.all": "Alla skärmar",
   "viewer.monitor.note": "Alla som tittar på den här värden ser skärmen du väljer.",
   "viewer.monitor.failed": "Det gick inte att byta skärm: {error}",
 

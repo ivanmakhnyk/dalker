@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Rādīt monitoru",
   "viewer.monitor.primary": "galvenais",
+  "viewer.monitor.all": "Visi monitori",
   "viewer.monitor.note": "Visi, kas skatās šo resursdatoru, redz jūsu izvēlēto monitoru.",
   "viewer.monitor.failed": "Neizdevās pārslēgt monitoru: {error}",
 

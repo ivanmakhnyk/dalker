@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "הצגת מסך",
   "viewer.monitor.primary": "ראשי",
+  "viewer.monitor.all": "כל המסכים",
   "viewer.monitor.note": "כל מי שצופה במחשב המארח רואה את המסך שבחרת.",
   "viewer.monitor.failed": "לא ניתן להחליף מסך: {error}",
 

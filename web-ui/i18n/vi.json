@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Hiển thị màn hình",
   "viewer.monitor.primary": "chính",
+  "viewer.monitor.all": "Tất cả màn hình",
   "viewer.monitor.note": "Mọi người đang xem máy chủ này đều thấy màn hình bạn chọn.",
   "viewer.monitor.failed": "Không thể chuyển màn hình: {error}",
 

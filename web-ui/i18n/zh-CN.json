@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "显示显示器",
   "viewer.monitor.primary": "主显示器",
+  "viewer.monitor.all": "所有显示器",
   "viewer.monitor.note": "所有正在查看此主机的人都会看到你选择的显示器。",
   "viewer.monitor.failed": "无法切换显示器：{error}",
 

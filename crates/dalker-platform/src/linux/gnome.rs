@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use dalker_core::{
     CaptureError, Clipboard, ClipboardError, DisplayInfo, MonitorInfo, PlatformError, RawFrame,
-    ScreenCapturer, ViewerIndicator,
+    ScreenCapturer, ViewerIndicator, ALL_MONITORS,
 };
 use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::{Connection, Proxy};
@@ -97,6 +97,9 @@ pub struct MonitorLayout {
     /// Bounding box of all monitors.
     pub desktop_width: u32,
     pub desktop_height: u32,
+    /// Layout pixels cut off each edge of the picture: [`BORDER_INSET`] where the red border
+    /// is cut out of the stream, 0 where it is not (all monitors, X11).
+    pub inset: u32,
 }
 
 /// Width of the extension's red frame in layout pixels (`BORDER_PX` in extension.js).
@@ -155,6 +158,20 @@ pub(super) fn layout_of(rects: &[LogicalRect]) -> Option<MonitorLayout> {
         height: primary.height,
         desktop_width: (max_x - min_x) as u32,
         desktop_height: (max_y - min_y) as u32,
+        inset: BORDER_INSET,
+    })
+}
+
+/// The layout when every monitor is streamed as one picture of the whole desktop.
+pub(super) fn whole_layout(rects: &[LogicalRect]) -> Option<MonitorLayout> {
+    let one = layout_of(rects)?;
+    Some(MonitorLayout {
+        x: 0,
+        y: 0,
+        width: one.desktop_width,
+        height: one.desktop_height,
+        inset: 0,
+        ..one
     })
 }
 
@@ -207,7 +224,11 @@ fn streamed_rects(monitors: &[GnomeMonitor], connector: Option<&str>) -> Vec<Log
 /// the monitor on `connector` (`None` = the primary one). `None` when that is not available
 /// (not GNOME, or no session bus).
 pub fn monitor_layout(conn: &Connection, connector: Option<&str>) -> Option<MonitorLayout> {
-    layout_of(&streamed_rects(&current_monitors(conn)?, connector))
+    let monitors = current_monitors(conn)?;
+    if connector == Some(ALL_MONITORS) {
+        return whole_layout(&streamed_rects(&monitors, None));
+    }
+    layout_of(&streamed_rects(&monitors, connector))
 }
 
 /// The monitors of the GNOME desktop this process runs in, by connector. Empty when there is
@@ -321,7 +342,9 @@ fn unsupported(msg: impl std::fmt::Display) -> CaptureError {
 
 impl GnomeCapturer {
     /// Starts a screen cast of the monitor on `connector` (see [`monitors`]), or of the
-    /// primary monitor when that is `None` or not connected any more.
+    /// primary monitor when that is `None` or not connected any more. [`ALL_MONITORS`] casts
+    /// the whole desktop (`RecordArea`), red borders included: they are between monitors too,
+    /// so they can't be cut off.
     ///
     /// Returns [`CaptureError::Unsupported`] when there is no GNOME screen-cast service
     /// on the session bus, so callers can fall back to X11.
@@ -351,9 +374,10 @@ impl GnomeCapturer {
         // Empty connector = primary monitor; cursor-mode 1 = cursor embedded in the frames.
         // A monitor that was unplugged since it was chosen falls back to the primary one,
         // as the injector does (see `monitor_layout`).
+        let monitors = current_monitors(&conn).unwrap_or_default();
+        let whole = connector == Some(ALL_MONITORS);
         let connector = connector.filter(|c| {
-            let there =
-                current_monitors(&conn).is_some_and(|all| all.iter().any(|m| m.connector == *c));
+            let there = *c == ALL_MONITORS || monitors.iter().any(|m| m.connector == *c);
             if !there {
                 tracing::warn!(
                     monitor = c,
@@ -364,9 +388,29 @@ impl GnomeCapturer {
         });
         let mut props = HashMap::<&str, Value>::new();
         props.insert("cursor-mode", Value::U32(1));
-        let stream_path: OwnedObjectPath = session
-            .call("RecordMonitor", &(connector.unwrap_or(""), props))
-            .map_err(|e| backend("RecordMonitor", e))?;
+        let area = whole
+            .then(|| {
+                let rects: Vec<LogicalRect> = monitors.iter().map(|m| m.rect).collect();
+                let x = rects.iter().map(|r| r.x).min()?;
+                let y = rects.iter().map(|r| r.y).min()?;
+                let l = whole_layout(&rects)?;
+                Some((x, y, l.width as i32, l.height as i32))
+            })
+            .flatten();
+        let stream_path: OwnedObjectPath = match area {
+            Some((x, y, w, h)) => session
+                .call("RecordArea", &(x, y, w, h, props))
+                .map_err(|e| backend("RecordArea", e))?,
+            None => session
+                .call(
+                    "RecordMonitor",
+                    &(
+                        connector.filter(|c| *c != ALL_MONITORS).unwrap_or(""),
+                        props,
+                    ),
+                )
+                .map_err(|e| backend("RecordMonitor", e))?,
+        };
         let stream = Proxy::new(&conn, SC, stream_path, STREAM_IFACE)
             .map_err(|e| backend("Stream proxy", e))?;
 
@@ -401,9 +445,11 @@ impl GnomeCapturer {
         // The red border belongs on the host's screen, not in the viewer: cut it off every
         // frame. It is BORDER_INSET layout pixels wide, which is more stream pixels on a
         // scaled monitor. The injector skips the same strip (see `map_point`).
-        let crop = monitor_layout(&conn, connector)
-            .map(|l| border_crop(w as u32, l.width))
-            .unwrap_or(BORDER_INSET);
+        let crop = match monitor_layout(&conn, connector) {
+            Some(l) if l.inset == 0 => 0,
+            Some(l) => border_crop(w as u32, l.width),
+            None => BORDER_INSET,
+        };
         let (w, h) = (
             (w as u32).saturating_sub(2 * crop) & !1,
             (h as u32).saturating_sub(2 * crop) & !1,
@@ -753,7 +799,8 @@ mod tests {
                 width: 1280,
                 height: 800,
                 desktop_width: 1280,
-                desktop_height: 800
+                desktop_height: 800,
+                inset: BORDER_INSET
             }
         );
     }
@@ -773,7 +820,8 @@ mod tests {
                 width: 1280,
                 height: 800,
                 desktop_width: 3200,
-                desktop_height: 1200
+                desktop_height: 1200,
+                inset: BORDER_INSET
             }
         );
     }
@@ -812,6 +860,11 @@ mod tests {
         assert_eq!((dp.x, dp.width, dp.desktop_width), (1920, 2560, 4480));
         let gone = layout_of(&streamed_rects(&all, Some("HDMI-1"))).unwrap();
         assert_eq!(gone, primary, "an unplugged monitor leaves the primary one");
+        let whole = whole_layout(&streamed_rects(&all, None)).unwrap();
+        assert_eq!(
+            (whole.x, whole.width, whole.desktop_width, whole.inset),
+            (0, 4480, 4480, 0)
+        );
     }
 
     #[test]

@@ -21,7 +21,7 @@ pub mod service;
 pub mod settings;
 mod tray;
 
-pub use capture::{monitors, DxgiCapturer};
+pub use capture::{all_monitors, monitors, DxgiCapturer};
 pub use clipboard::WinClipboard;
 pub use input::SendInputInjector;
 pub use overlay::BorderOverlay;

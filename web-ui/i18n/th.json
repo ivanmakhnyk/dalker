@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "แสดงจอภาพ",
   "viewer.monitor.primary": "หลัก",
+  "viewer.monitor.all": "จอภาพทั้งหมด",
   "viewer.monitor.note": "ทุกคนที่กำลังดูโฮสต์นี้จะเห็นจอภาพที่คุณเลือก",
   "viewer.monitor.failed": "สลับจอภาพไม่ได้: {error}",
 

@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Monitor megjelenítése",
   "viewer.monitor.primary": "elsődleges",
+  "viewer.monitor.all": "Minden monitor",
   "viewer.monitor.note": "Mindenki, aki ezt a gépet nézi, a kiválasztott monitort látja.",
   "viewer.monitor.failed": "Nem sikerült monitort váltani: {error}",
 

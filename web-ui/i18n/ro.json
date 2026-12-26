@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Afișează monitorul",
   "viewer.monitor.primary": "principal",
+  "viewer.monitor.all": "Toate monitoarele",
   "viewer.monitor.note": "Toți cei care urmăresc această gazdă văd monitorul ales de tine.",
   "viewer.monitor.failed": "Monitorul nu a putut fi schimbat: {error}",
 

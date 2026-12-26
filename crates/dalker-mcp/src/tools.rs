@@ -120,7 +120,8 @@ pub(crate) struct ScreenshotParams {
     format: Option<ImageFormat>,
     /// Crop to this part of the screen, at native resolution (zoom in on small text).
     region: Option<RegionParam>,
-    /// Show this monitor first: an `id` from `get_host_info`'s `monitors`, or `primary`.
+    /// Show this monitor first: an `id` from `get_host_info`'s `monitors` (`all` = every
+    /// monitor as one picture, where the host offers it), or `primary`.
     /// Everyone watching the host sees the switch, and mouse tools then act on it.
     display: Option<String>,
 }

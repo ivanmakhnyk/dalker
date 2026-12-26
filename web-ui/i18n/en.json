@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Show monitor",
   "viewer.monitor.primary": "primary",
+  "viewer.monitor.all": "All monitors",
   "viewer.monitor.note": "Everyone watching this host sees the monitor you choose.",
   "viewer.monitor.failed": "Couldn't switch the monitor: {error}",
 

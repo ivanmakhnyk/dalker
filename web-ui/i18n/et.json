@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Näita kuvarit",
   "viewer.monitor.primary": "peamine",
+  "viewer.monitor.all": "Kõik kuvarid",
   "viewer.monitor.note": "Kõik, kes seda hosti vaatavad, näevad sinu valitud kuvarit.",
   "viewer.monitor.failed": "Kuvarit ei õnnestunud vahetada: {error}",
 

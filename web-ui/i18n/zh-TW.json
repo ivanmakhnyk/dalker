@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "顯示螢幕",
   "viewer.monitor.primary": "主螢幕",
+  "viewer.monitor.all": "所有螢幕",
   "viewer.monitor.note": "所有正在檢視此主機的人都會看到你選擇的螢幕。",
   "viewer.monitor.failed": "無法切換螢幕：{error}",
 

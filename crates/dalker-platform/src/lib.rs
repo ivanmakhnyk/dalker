@@ -16,6 +16,8 @@
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use dalker_core::CaptureError;
+#[cfg_attr(target_os = "linux", allow(unused_imports))]
+use dalker_core::ALL_MONITORS;
 use dalker_core::{
     Clipboard, FileAccess, InputInjector, MonitorInfo, PlatformError, ScreenCapturer,
     ViewerIndicator,
@@ -137,21 +139,33 @@ fn no_session_yet() -> PlatformError {
 
 /// The monitors of `desktop` that can be streamed one at a time, chosen by
 /// [`MonitorInfo::id`] in [`create_capturer`]. Empty where the backend streams one fixed
-/// picture (X11: the whole X screen; other Wayland desktops: what the person at the host
-/// picks in the screen sharing dialog; macOS: the main display).
+/// picture (other Wayland desktops: what the person at the host picks in the screen sharing
+/// dialog; X11 without RandR 1.5: the whole X screen).
 pub fn monitors(desktop: Desktop) -> Vec<MonitorInfo> {
     match desktop {
         #[cfg(target_os = "windows")]
         Desktop::Windows => windows::monitors(),
         #[cfg(target_os = "linux")]
         Desktop::Gnome => linux::gnome::monitors(),
+        #[cfg(target_os = "linux")]
+        Desktop::X11 => linux::x11_monitors(),
+        #[cfg(target_os = "macos")]
+        Desktop::Mac => macos::monitors(),
         _ => Vec::new(),
     }
 }
 
+/// Whether `desktop` can also stream every monitor as one picture ([`ALL_MONITORS`]).
+pub fn can_show_all_monitors(desktop: Desktop) -> bool {
+    matches!(
+        desktop,
+        Desktop::Windows | Desktop::Mac | Desktop::Gnome | Desktop::X11
+    )
+}
+
 /// Creates the native screen capturer for `desktop` (see [`Desktop::detect`]), streaming
-/// `monitor` (a [`MonitorInfo::id`] from [`monitors`]). `None`, or a monitor that is gone,
-/// streams the primary one; backends without a choice ignore it.
+/// `monitor` (a [`MonitorInfo::id`] from [`monitors`], or [`ALL_MONITORS`]). `None`, or a
+/// monitor that is gone, streams the primary one; backends without a choice ignore it.
 pub fn create_capturer(
     desktop: Desktop,
     monitor: Option<&str>,
@@ -159,11 +173,17 @@ pub fn create_capturer(
     let _ = monitor;
     match desktop {
         #[cfg(target_os = "windows")]
+        Desktop::Windows if monitor == Some(ALL_MONITORS) => Ok(Box::new(windows::all_monitors()?)),
+        #[cfg(target_os = "windows")]
         Desktop::Windows => Ok(Box::new(windows::DxgiCapturer::new(monitor)?)),
         // ScreenCaptureKit is only "unsupported" until Screen Recording is allowed.
         #[cfg(target_os = "macos")]
-        Desktop::Mac => match macos::SckCapturer::new() {
-            Ok(c) => Ok(Box::new(c)),
+        Desktop::Mac => match if monitor == Some(ALL_MONITORS) {
+            macos::all_monitors().map(|c| Box::new(c) as Box<dyn ScreenCapturer>)
+        } else {
+            macos::SckCapturer::new(monitor).map(|c| Box::new(c) as Box<dyn ScreenCapturer>)
+        } {
+            Ok(c) => Ok(c),
             Err(CaptureError::Unsupported(why)) => Err(PlatformError::Transient(why)),
             Err(e) => Err(e.into()),
         },
@@ -181,7 +201,7 @@ pub fn create_capturer(
             }
         }
         #[cfg(target_os = "linux")]
-        Desktop::X11 => Ok(Box::new(linux::X11Capturer::new()?)),
+        Desktop::X11 => Ok(Box::new(linux::X11Capturer::new(monitor)?)),
         Desktop::None => Err(no_session_yet()),
         #[allow(unreachable_patterns)]
         other => Err(not_on_this_os("screen capture", other)),

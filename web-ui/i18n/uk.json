@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Показати монітор",
   "viewer.monitor.primary": "основний",
+  "viewer.monitor.all": "Усі монітори",
   "viewer.monitor.note": "Усі, хто дивиться цей хост, бачать вибраний вами монітор.",
   "viewer.monitor.failed": "Не вдалося перемкнути монітор: {error}",
 

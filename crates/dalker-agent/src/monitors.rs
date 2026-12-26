@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use dalker_core::MonitorInfo;
+use dalker_core::{MonitorInfo, ALL_MONITORS};
 use tokio::sync::watch;
 
 /// How long a monitor list is reused: viewers poll the host's info every few seconds, and
@@ -30,13 +30,17 @@ impl Monitors {
     /// come up after the agent.
     pub fn native() -> Self {
         Self::with_lister(Box::new(|| {
-            dalker_platform::monitors(dalker_platform::Desktop::detect())
+            let desktop = dalker_platform::Desktop::detect();
+            with_all(
+                dalker_platform::monitors(desktop),
+                dalker_platform::can_show_all_monitors(desktop),
+            )
         }))
     }
 
     /// `count` pretend monitors of `width`×`height` side by side, `mock-1` (primary) first.
     pub fn mock(count: u32, width: u32, height: u32) -> Self {
-        let list = mock_monitors(count, width, height);
+        let list = with_all(mock_monitors(count, width, height), true);
         Self::with_lister(Box::new(move || list.clone()))
     }
 
@@ -48,7 +52,8 @@ impl Monitors {
         }
     }
 
-    /// The monitors a viewer can choose from (empty or one: nothing to choose).
+    /// The monitors a viewer can choose from (empty or one: nothing to choose), and "all
+    /// monitors" last where the host can show them as one picture.
     pub fn list(&self) -> Vec<MonitorInfo> {
         let mut cache = self.cache.lock().unwrap();
         if let Some((at, list)) = cache.as_ref() {
@@ -124,6 +129,24 @@ impl Monitors {
     }
 }
 
+/// `monitors`, plus [`ALL_MONITORS`] (their bounding box) when there are several and `can`.
+fn with_all(mut monitors: Vec<MonitorInfo>, can: bool) -> Vec<MonitorInfo> {
+    if can && monitors.len() > 1 {
+        if let Some((x, y, width, height)) = MonitorInfo::bounds(&monitors) {
+            monitors.push(MonitorInfo {
+                id: ALL_MONITORS.into(),
+                name: "All monitors".into(),
+                x,
+                y,
+                width,
+                height,
+                primary: false,
+            });
+        }
+    }
+    monitors
+}
+
 fn mock_monitors(count: u32, width: u32, height: u32) -> Vec<MonitorInfo> {
     (1..=count.clamp(1, MAX_MOCK_MONITORS))
         .map(|i| MonitorInfo {
@@ -164,11 +187,16 @@ mod tests {
             "the primary one by name"
         );
         assert_eq!(m.info()["monitors"][1]["x"], 1280);
+        assert_eq!(m.info()["monitors"][2]["id"], ALL_MONITORS);
+        assert_eq!(m.info()["monitors"][2]["width"], 2560);
+        assert_eq!(m.select(Some(ALL_MONITORS)), Ok(true));
+        assert_eq!(m.info()["monitor"], ALL_MONITORS);
     }
 
     #[test]
     fn one_monitor_has_nothing_to_choose() {
         let m = Monitors::mock(1, 1280, 720);
+        assert_eq!(m.list().len(), 1, "no \"all monitors\" with one monitor");
         assert_eq!(
             m.select(Some("mock-2")).unwrap_err(),
             "this host has no other monitor to show"

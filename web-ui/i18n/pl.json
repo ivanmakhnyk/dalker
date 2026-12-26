@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Pokaż monitor",
   "viewer.monitor.primary": "główny",
+  "viewer.monitor.all": "Wszystkie monitory",
   "viewer.monitor.note": "Wszyscy oglądający ten host widzą wybrany przez Ciebie monitor.",
   "viewer.monitor.failed": "Nie udało się przełączyć monitora: {error}",
 

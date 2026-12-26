@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Bildschirm zeigen",
   "viewer.monitor.primary": "Hauptbildschirm",
+  "viewer.monitor.all": "Alle Bildschirme",
   "viewer.monitor.note": "Alle, die diesen Host ansehen, sehen den gewählten Bildschirm.",
   "viewer.monitor.failed": "Bildschirm konnte nicht gewechselt werden: {error}",
 

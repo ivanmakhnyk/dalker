@@ -1,5 +1,5 @@
 //! The red "someone is connected" frame: four thin, click-through windows along the edges
-//! of the main screen, above everything (screen-saver level) and on every Space.
+//! of every screen, above everything (screen-saver level) and on every Space.
 //!
 //! AppKit windows live on the main thread, so they are kept in a main-thread local and
 //! every change is sent there.
@@ -23,7 +23,7 @@ use super::main_thread::{on_main, on_main_async};
 const BORDER_PT: f64 = 4.0;
 
 thread_local! {
-    /// The four edge windows (bottom, top, left, right); main thread only.
+    /// Four edge windows (bottom, top, left, right) per screen; main thread only.
     static EDGES: RefCell<Vec<Retained<NSWindow>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -44,16 +44,20 @@ fn edge_frames(screen: NSRect) -> [NSRect; 4] {
     ]
 }
 
-/// The screen with the menu bar (the first one), in AppKit coordinates.
-fn main_screen_frame(mtm: MainThreadMarker) -> Option<NSRect> {
-    NSScreen::screens(mtm).firstObject().map(|s| s.frame())
+/// Every screen, in AppKit coordinates: whichever one is streamed has a frame.
+fn screen_frames(mtm: MainThreadMarker) -> Vec<NSRect> {
+    NSScreen::screens(mtm).iter().map(|s| s.frame()).collect()
 }
 
 fn create_edges(mtm: MainThreadMarker) -> Result<(), String> {
-    let screen = main_screen_frame(mtm).ok_or("no screen")?;
+    let screens = screen_frames(mtm);
+    if screens.is_empty() {
+        return Err("no screen".into());
+    }
     let red = NSColor::colorWithSRGBRed_green_blue_alpha(0.93, 0.11, 0.14, 1.0);
-    let windows: Vec<_> = edge_frames(screen)
-        .into_iter()
+    let windows: Vec<_> = screens
+        .iter()
+        .flat_map(|s| edge_frames(*s))
         .map(|frame| {
             // SAFETY: a borderless window created on the main thread.
             let w = unsafe {
@@ -83,30 +87,43 @@ fn create_edges(mtm: MainThreadMarker) -> Result<(), String> {
             w
         })
         .collect();
-    EDGES.with(|e| *e.borrow_mut() = windows);
+    let old = EDGES.with(|e| std::mem::replace(&mut *e.borrow_mut(), windows));
+    for w in old {
+        w.orderOut(None);
+    }
     Ok(())
 }
 
 fn show_edges(mtm: MainThreadMarker, active: bool) -> bool {
-    let screen = main_screen_frame(mtm);
+    let frames: Vec<NSRect> = screen_frames(mtm)
+        .into_iter()
+        .flat_map(edge_frames)
+        .collect();
+    // A screen was added or removed: one set of edges per screen again.
+    if active && !frames.is_empty() && EDGES.with(|e| e.borrow().len()) != frames.len() {
+        if let Err(e) = create_edges(mtm) {
+            tracing::warn!("red border: {e}");
+        }
+    }
     EDGES.with(|edges| {
         let edges = edges.borrow();
         for (i, w) in edges.iter().enumerate() {
             if active {
                 // Follow resolution and arrangement changes.
-                if let Some(frame) = screen.map(|s| edge_frames(s)[i]) {
-                    w.setFrame_display(frame, true);
+                if let Some(frame) = frames.get(i) {
+                    w.setFrame_display(*frame, true);
                 }
                 w.orderFrontRegardless();
             } else {
                 w.orderOut(None);
             }
         }
-        edges.len() == 4 && (!active || edges.iter().all(|w| w.isVisible()))
+        !edges.is_empty()
+            && (!active || (edges.len() == frames.len() && edges.iter().all(|w| w.isVisible())))
     })
 }
 
-/// Red frame around the main screen while viewers are connected.
+/// Red frame around every screen while viewers are connected.
 pub struct BorderOverlay {
     healthy: Arc<AtomicBool>,
     /// All four edge windows are ordered in and visible.

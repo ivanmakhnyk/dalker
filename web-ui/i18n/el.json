@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Εμφάνιση οθόνης",
   "viewer.monitor.primary": "κύρια",
+  "viewer.monitor.all": "Όλες οι οθόνες",
   "viewer.monitor.note": "Όλοι όσοι βλέπουν αυτόν τον υπολογιστή βλέπουν την οθόνη που επιλέγετε.",
   "viewer.monitor.failed": "Δεν ήταν δυνατή η αλλαγή οθόνης: {error}",
 

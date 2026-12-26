@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Rodyti monitorių",
   "viewer.monitor.primary": "pagrindinis",
+  "viewer.monitor.all": "Visi monitoriai",
   "viewer.monitor.note": "Visi, žiūrintys šį kompiuterį, mato jūsų pasirinktą monitorių.",
   "viewer.monitor.failed": "Nepavyko perjungti monitoriaus: {error}",
 

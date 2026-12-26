@@ -1,4 +1,5 @@
-//! Screen capture with ScreenCaptureKit: an `SCStream` on the main display delivers BGRA
+//! Screen capture with ScreenCaptureKit: an `SCStream` on one display (the main one unless
+//! another is chosen) delivers BGRA
 //! frames on its own dispatch queue; [`SckCapturer::next_frame`] waits for the latest one.
 //!
 //! ScreenCaptureKit only sends a frame when the picture changed, which matches the
@@ -9,12 +10,15 @@ use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use bytes::Bytes;
-use dalker_core::{CaptureError, DisplayInfo, PixelFormat, RawFrame, ScreenCapturer};
+use dalker_core::{
+    CaptureError, CompositeCapturer, DisplayInfo, MonitorInfo, PixelFormat, RawFrame,
+    ScreenCapturer,
+};
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass};
-use objc2_core_graphics::{CGDisplayMode, CGMainDisplayID};
+use objc2_core_graphics::{CGDirectDisplayID, CGDisplayMode};
 use objc2_core_media::{CMSampleBuffer, CMTime};
 use objc2_core_video::{
     kCVPixelFormatType_32BGRA, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
@@ -138,15 +142,15 @@ struct Handoff<T>(T);
 // SAFETY: the value is only moved to the waiting thread, never shared.
 unsafe impl<T> Send for Handoff<T> {}
 
-/// The display with the menu bar, as ScreenCaptureKit knows it.
-fn main_display() -> Result<Retained<SCDisplay>, CaptureError> {
+/// The display `wanted`, as ScreenCaptureKit knows it.
+fn shareable_display(wanted: CGDirectDisplayID) -> Result<Retained<SCDisplay>, CaptureError> {
     let (tx, rx) = mpsc::channel();
     let handler = RcBlock::new(
         move |content: *mut SCShareableContent, error: *mut NSError| {
             // SAFETY: ScreenCaptureKit passes either a valid content object or a valid error.
             let result = match unsafe { (content.as_ref(), error.as_ref()) } {
                 (Some(content), _) => {
-                    let main = CGMainDisplayID();
+                    let main = wanted;
                     // SAFETY: plain property reads.
                     let displays = unsafe { content.displays() }.to_vec();
                     let display = displays
@@ -196,7 +200,23 @@ fn pixel_size(display: &SCDisplay) -> (usize, usize) {
     }
 }
 
-/// The main display through an `SCStream`, at physical resolution, cursor included.
+/// Every display as one picture, each captured at its size in points and drawn at its place
+/// on the desktop (Quartz global coordinates).
+pub fn all_monitors() -> Result<CompositeCapturer, CaptureError> {
+    let monitors = super::displays::monitors();
+    let (bx, by, _, _) = MonitorInfo::bounds(&monitors)
+        .ok_or_else(|| CaptureError::Backend("no display to capture".into()))?;
+    let mut parts: Vec<(Box<dyn ScreenCapturer>, u32, u32)> = Vec::new();
+    for m in &monitors {
+        let id = super::displays::display_id(Some(&m.id));
+        let display = shareable_display(id)?;
+        let cap = SckCapturer::start(&display, m.width as usize, m.height as usize)?;
+        parts.push((Box::new(cap), (m.x - bx) as u32, (m.y - by) as u32));
+    }
+    CompositeCapturer::new(parts)
+}
+
+/// One display through an `SCStream`, at physical resolution, cursor included.
 pub struct SckCapturer {
     stream: Retained<SCStream>,
     // Kept alive while the stream may call them.
@@ -211,14 +231,21 @@ pub struct SckCapturer {
 unsafe impl Send for SckCapturer {}
 
 impl SckCapturer {
-    pub fn new() -> Result<Self, CaptureError> {
+    /// Captures the display called `monitor` (see [`super::monitors`]), or the main one when
+    /// that is `None` or not connected.
+    pub fn new(monitor: Option<&str>) -> Result<Self, CaptureError> {
+        let display = shareable_display(super::displays::display_id(monitor))?;
+        let (width, height) = pixel_size(&display);
+        Self::start(&display, width, height)
+    }
+
+    /// Streams `display` scaled to `width`×`height` pixels.
+    fn start(display: &SCDisplay, width: usize, height: usize) -> Result<Self, CaptureError> {
         if !permissions::screen_recording(true) {
             return Err(CaptureError::Unsupported(
                 permissions::SCREEN_RECORDING_MISSING.into(),
             ));
         }
-        let display = main_display()?;
-        let (width, height) = pixel_size(&display);
 
         // SAFETY: configuring a fresh configuration object.
         let config = unsafe { SCStreamConfiguration::new() };
@@ -235,7 +262,7 @@ impl SckCapturer {
         let filter = unsafe {
             SCContentFilter::initWithDisplay_excludingWindows(
                 SCContentFilter::alloc(),
-                &display,
+                display,
                 &NSArray::new(),
             )
         };

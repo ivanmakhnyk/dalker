@@ -3,7 +3,10 @@ use std::time::{Duration, Instant};
 use super::desktop;
 use super::pointer::{self, PointerShape, ShapeKind};
 use bytes::Bytes;
-use dalker_core::{CaptureError, DisplayInfo, MonitorInfo, PixelFormat, RawFrame, ScreenCapturer};
+use dalker_core::{
+    CaptureError, CompositeCapturer, DisplayInfo, MonitorInfo, PixelFormat, RawFrame,
+    ScreenCapturer,
+};
 use windows::core::Interface;
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
@@ -395,6 +398,20 @@ pub fn monitors() -> Vec<MonitorInfo> {
     // Left to right, then top to bottom, the way Display settings shows them.
     list.sort_by_key(|m| (m.x, m.y));
     list
+}
+
+/// Every monitor as one picture of the virtual desktop: one duplication per output, each
+/// drawn at its place.
+pub fn all_monitors() -> Result<CompositeCapturer, CaptureError> {
+    let monitors = monitors();
+    let (bx, by, _, _) = MonitorInfo::bounds(&monitors)
+        .ok_or_else(|| CaptureError::Backend("no monitor to capture".into()))?;
+    let mut parts: Vec<(Box<dyn ScreenCapturer>, u32, u32)> = Vec::new();
+    for m in &monitors {
+        let cap = DxgiCapturer::new(Some(&m.id))?;
+        parts.push((Box::new(cap), (m.x - bx) as u32, (m.y - by) as u32));
+    }
+    CompositeCapturer::new(parts)
 }
 
 /// The adapter and output of the monitor called `monitor` (its GDI device name), or of the

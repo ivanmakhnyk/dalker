@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Zobraziť monitor",
   "viewer.monitor.primary": "hlavný",
+  "viewer.monitor.all": "Všetky monitory",
   "viewer.monitor.note": "Všetci, ktorí sledujú tohto hostiteľa, uvidia vybraný monitor.",
   "viewer.monitor.failed": "Monitor sa nepodarilo prepnúť: {error}",
 

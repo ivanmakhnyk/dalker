@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Tampilkan monitor",
   "viewer.monitor.primary": "utama",
+  "viewer.monitor.all": "Semua monitor",
   "viewer.monitor.note": "Semua yang melihat host ini akan melihat monitor yang Anda pilih.",
   "viewer.monitor.failed": "Tidak dapat mengganti monitor: {error}",
 

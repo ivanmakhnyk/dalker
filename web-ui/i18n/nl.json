@@ -231,6 +231,7 @@
 
   "viewer.monitor.title": "Scherm tonen",
   "viewer.monitor.primary": "hoofdscherm",
+  "viewer.monitor.all": "Alle schermen",
   "viewer.monitor.note": "Iedereen die deze host bekijkt, ziet het scherm dat je kiest.",
   "viewer.monitor.failed": "Kan niet van scherm wisselen: {error}",
 

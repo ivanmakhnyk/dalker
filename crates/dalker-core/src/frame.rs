@@ -27,6 +27,10 @@ pub struct DisplayInfo {
     pub height: u32,
 }
 
+/// The [`MonitorInfo::id`] that asks for every monitor at once, as one picture of the whole
+/// desktop.
+pub const ALL_MONITORS: &str = "all";
+
 /// One monitor the host can stream, in the desktop's own coordinates (physical pixels on
 /// Windows, layout pixels on GNOME).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -46,7 +50,17 @@ pub struct MonitorInfo {
 
 impl MonitorInfo {
     /// The monitor called `id` in `monitors`, or the primary one when there is no such
-    /// monitor (it was unplugged) or none was asked for.
+    /// monitor (it was unplugged) or none was asked for. [`ALL_MONITORS`] is no one monitor:
+    /// check for it first.
+    /// The smallest rectangle around every monitor: `(x, y, width, height)`.
+    pub fn bounds(monitors: &[MonitorInfo]) -> Option<(i32, i32, u32, u32)> {
+        let x = monitors.iter().map(|m| m.x).min()?;
+        let y = monitors.iter().map(|m| m.y).min()?;
+        let right = monitors.iter().map(|m| m.x + m.width as i32).max()?;
+        let bottom = monitors.iter().map(|m| m.y + m.height as i32).max()?;
+        Some((x, y, (right - x) as u32, (bottom - y) as u32))
+    }
+
     pub fn pick<'a>(monitors: &'a [MonitorInfo], id: Option<&str>) -> Option<&'a MonitorInfo> {
         id.and_then(|id| monitors.iter().find(|m| m.id == id))
             .or_else(|| monitors.iter().find(|m| m.primary))
@@ -133,5 +147,20 @@ mod tests {
             "no primary: the first one"
         );
         assert!(MonitorInfo::pick(&[], None).is_none());
+    }
+
+    #[test]
+    fn bounds_cover_every_monitor() {
+        let mut left = monitor("L", false);
+        left.x = -1280;
+        left.y = 100;
+        left.width = 1280;
+        left.height = 1024;
+        let main = monitor("M", true);
+        assert_eq!(
+            MonitorInfo::bounds(&[left, main]),
+            Some((-1280, 0, 3200, 1124))
+        );
+        assert_eq!(MonitorInfo::bounds(&[]), None);
     }
 }
