@@ -13,6 +13,7 @@
   "viewer.grip": "拖曳以移動工具列 · 按兩下放回原處",
   "viewer.btn.status": "連線詳細資料",
   "viewer.btn.keys": "傳送按鍵和快速鍵到主機",
+  "viewer.btn.monitor": "選擇要顯示的螢幕",
   "viewer.btn.aiTitle": "AI 代理程式（MCP 權杖）",
   "viewer.btn.ai": "AI 代理程式",
   "viewer.btn.kbd": "螢幕鍵盤",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "串流設定會在連線後套用。",
   "viewer.set.reset": "還原預設值",
   "viewer.set.done": "完成",
+
+  "viewer.monitor.title": "顯示螢幕",
+  "viewer.monitor.primary": "主螢幕",
+  "viewer.monitor.note": "所有正在檢視此主機的人都會看到你選擇的螢幕。",
+  "viewer.monitor.failed": "無法切換螢幕：{error}",
 
   "viewer.keys.title": "傳送組合鍵",
   "viewer.keys.cadTitle": "傳送 Ctrl+Alt+Del 到主機（Windows 登入和鎖定畫面）",

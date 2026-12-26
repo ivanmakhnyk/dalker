@@ -13,6 +13,7 @@
   "viewer.grip": "Kéo để di chuyển thanh công cụ · nhấp đúp để đưa về chỗ cũ",
   "viewer.btn.status": "Chi tiết kết nối",
   "viewer.btn.keys": "Gửi phím và phím tắt tới máy chủ",
+  "viewer.btn.monitor": "Chọn màn hình để hiển thị",
   "viewer.btn.aiTitle": "Tác nhân AI (token MCP)",
   "viewer.btn.ai": "Tác nhân AI",
   "viewer.btn.kbd": "Bàn phím ảo",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Cài đặt luồng được áp dụng khi kết nối.",
   "viewer.set.reset": "Khôi phục mặc định",
   "viewer.set.done": "Xong",
+
+  "viewer.monitor.title": "Hiển thị màn hình",
+  "viewer.monitor.primary": "chính",
+  "viewer.monitor.note": "Mọi người đang xem máy chủ này đều thấy màn hình bạn chọn.",
+  "viewer.monitor.failed": "Không thể chuyển màn hình: {error}",
 
   "viewer.keys.title": "Gửi tổ hợp phím",
   "viewer.keys.cadTitle": "Gửi Ctrl+Alt+Del tới máy chủ (màn hình đăng nhập và khóa của Windows)",

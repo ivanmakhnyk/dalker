@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use super::desktop;
 use super::pointer::{self, PointerShape, ShapeKind};
 use bytes::Bytes;
-use dalker_core::{CaptureError, DisplayInfo, PixelFormat, RawFrame, ScreenCapturer};
+use dalker_core::{CaptureError, DisplayInfo, MonitorInfo, PixelFormat, RawFrame, ScreenCapturer};
 use windows::core::Interface;
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0};
@@ -19,7 +19,8 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, DXGI_OUTDUPL_POINTER_SHAPE_INFO,
 };
 
-/// Captures the primary monitor with the DXGI Desktop Duplication API.
+/// Captures one monitor (the primary one unless another is chosen) with the DXGI Desktop
+/// Duplication API.
 ///
 /// Duplicates the desktop the creating thread is attached to, which is the input
 /// desktop at creation time (the sign-in/UAC desktop `Winlogon` too, when running
@@ -55,8 +56,10 @@ pub struct DxgiCapturer {
 unsafe impl Send for DxgiCapturer {}
 
 impl DxgiCapturer {
-    pub fn new() -> Result<Self, CaptureError> {
-        unsafe { Self::create() }.map_err(|e| match e.code() {
+    /// Duplicates the monitor whose GDI device name is `monitor` (see [`monitors`]), or the
+    /// primary one when it is `None` or no longer attached.
+    pub fn new(monitor: Option<&str>) -> Result<Self, CaptureError> {
+        unsafe { Self::create(monitor) }.map_err(|e| match e.code() {
             c if c == DXGI_ERROR_ACCESS_LOST => CaptureError::Lost(e.to_string()),
             // E_ACCESSDENIED: secure desktop (UAC/lock screen) or no interactive session.
             c if c.0 as u32 == 0x8007_0005 => CaptureError::Lost(format!(
@@ -66,7 +69,7 @@ impl DxgiCapturer {
         })
     }
 
-    unsafe fn create() -> windows::core::Result<Self> {
+    unsafe fn create(monitor: Option<&str>) -> windows::core::Result<Self> {
         // DuplicateOutput only works for the desktop the thread is attached to.
         let desktop = match desktop::attach_thread_to_input_desktop() {
             Ok(name) => Some(name),
@@ -75,7 +78,7 @@ impl DxgiCapturer {
                 desktop::thread_desktop_name()
             }
         };
-        let (adapter, output) = find_primary_output()?;
+        let (adapter, output, monitor_name) = find_output(monitor)?;
 
         let mut device: Option<ID3D11Device> = None;
         let mut context: Option<ID3D11DeviceContext> = None;
@@ -120,6 +123,7 @@ impl DxgiCapturer {
             width,
             height,
             desktop = desktop.as_deref().unwrap_or("?"),
+            monitor = %monitor_name,
             "DXGI desktop duplication started"
         );
         Ok(Self {
@@ -312,29 +316,119 @@ impl ScreenCapturer for DxgiCapturer {
     }
 }
 
-/// Returns the adapter and output that host the primary monitor
-/// (the one whose desktop rectangle starts at `(0, 0)`).
-unsafe fn find_primary_output() -> windows::core::Result<(IDXGIAdapter1, IDXGIOutput1)> {
+/// An attached output: its adapter, the output and its description.
+struct Output {
+    adapter: IDXGIAdapter1,
+    output: IDXGIOutput1,
+    device: String,
+    rect: windows::Win32::Foundation::RECT,
+}
+
+impl Output {
+    /// The primary monitor is the one whose desktop rectangle starts at `(0, 0)`.
+    fn primary(&self) -> bool {
+        self.rect.left == 0 && self.rect.top == 0
+    }
+}
+
+/// Every output attached to the desktop, on every adapter, in DXGI's order.
+unsafe fn attached_outputs() -> windows::core::Result<Vec<Output>> {
     let factory: IDXGIFactory1 = CreateDXGIFactory1()?;
-    let mut fallback = None;
+    let mut found = Vec::new();
     let mut a = 0;
     while let Ok(adapter) = factory.EnumAdapters1(a) {
         let mut o = 0;
         while let Ok(output) = adapter.EnumOutputs(o) {
             let desc = output.GetDesc()?;
             if desc.AttachedToDesktop.as_bool() {
-                let output1: IDXGIOutput1 = output.cast()?;
-                let r = desc.DesktopCoordinates;
-                if r.left == 0 && r.top == 0 {
-                    return Ok((adapter, output1));
-                }
-                if fallback.is_none() {
-                    fallback = Some((adapter.clone(), output1));
-                }
+                found.push(Output {
+                    adapter: adapter.clone(),
+                    output: output.cast()?,
+                    device: wide_to_string(&desc.DeviceName),
+                    rect: desc.DesktopCoordinates,
+                });
             }
             o += 1;
         }
         a += 1;
     }
-    fallback.ok_or_else(|| windows::core::Error::from(DXGI_ERROR_NOT_FOUND))
+    Ok(found)
+}
+
+fn wide_to_string(w: &[u16]) -> String {
+    let end = w.iter().position(|&c| c == 0).unwrap_or(w.len());
+    String::from_utf16_lossy(&w[..end])
+}
+
+/// What to call `\\.\DISPLAY2` in a picker: "Display 2".
+fn display_name(device: &str) -> String {
+    match device.rsplit_once("DISPLAY") {
+        Some((_, n)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => {
+            format!("Display {n}")
+        }
+        _ => device.trim_start_matches(['\\', '.']).to_string(),
+    }
+}
+
+/// The monitors that can be streamed, in physical pixels of the virtual desktop. Empty when
+/// DXGI can't list them (no interactive session).
+pub fn monitors() -> Vec<MonitorInfo> {
+    let outputs = match unsafe { attached_outputs() } {
+        Ok(o) => o,
+        Err(e) => {
+            tracing::debug!("listing monitors: {e}");
+            return Vec::new();
+        }
+    };
+    let mut list: Vec<MonitorInfo> = outputs
+        .iter()
+        .map(|o| MonitorInfo {
+            id: o.device.clone(),
+            name: display_name(&o.device),
+            x: o.rect.left,
+            y: o.rect.top,
+            width: (o.rect.right - o.rect.left).max(0) as u32,
+            height: (o.rect.bottom - o.rect.top).max(0) as u32,
+            primary: o.primary(),
+        })
+        .collect();
+    // Left to right, then top to bottom, the way Display settings shows them.
+    list.sort_by_key(|m| (m.x, m.y));
+    list
+}
+
+/// The adapter and output of the monitor called `monitor` (its GDI device name), or of the
+/// primary monitor when that is `None` or not attached any more.
+unsafe fn find_output(
+    monitor: Option<&str>,
+) -> windows::core::Result<(IDXGIAdapter1, IDXGIOutput1, String)> {
+    let outputs = attached_outputs()?;
+    let wanted = monitor.and_then(|id| outputs.iter().position(|o| o.device == id));
+    if let (Some(id), None) = (monitor, wanted) {
+        tracing::warn!(
+            monitor = id,
+            "monitor not attached; capturing the primary one"
+        );
+    }
+    let i = wanted
+        .or_else(|| outputs.iter().position(Output::primary))
+        .or((!outputs.is_empty()).then_some(0))
+        .ok_or_else(|| windows::core::Error::from(DXGI_ERROR_NOT_FOUND))?;
+    let o = outputs
+        .into_iter()
+        .nth(i)
+        .expect("index from the same list");
+    Ok((o.adapter, o.output, o.device))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_name;
+
+    #[test]
+    fn display_names() {
+        assert_eq!(display_name(r"\\.\DISPLAY1"), "Display 1");
+        assert_eq!(display_name(r"\\.\DISPLAY12"), "Display 12");
+        assert_eq!(display_name(r"\\.\WEIRD"), "WEIRD");
+    }
 }

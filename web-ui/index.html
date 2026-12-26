@@ -43,6 +43,9 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span class="act-dot"></span>
           </button>
+          <button id="btn-monitor" class="icon session-only" hidden aria-haspopup="true" aria-expanded="false" title="Choose which monitor to show" aria-label="Choose which monitor to show" data-i18n-title="viewer.btn.monitor" data-i18n-aria-label="viewer.btn.monitor">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          </button>
           <button id="btn-keys" class="icon keys session-only" aria-haspopup="true" aria-expanded="false" title="Send keys and shortcuts to the host" aria-label="Send keys and shortcuts to the host" data-i18n-title="viewer.btn.keys" data-i18n-aria-label="viewer.btn.keys">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path stroke-width="2.4" d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M7 16h10"/></svg>
           </button>
@@ -222,6 +225,13 @@
       </div>
 
       <!-- Key combinations the browser would otherwise act on itself. -->
+      <!-- Which of the host's monitors is streamed (shown when it has more than one). -->
+      <div id="pop-monitor" class="pop narrow keys" hidden>
+        <div class="pop-head"><span class="pop-title" data-i18n="viewer.monitor.title">Show monitor</span></div>
+        <div id="monitor-list" class="keylist monitors" role="radiogroup" aria-label="Show monitor" data-i18n-aria-label="viewer.monitor.title"></div>
+        <p id="monitor-note" class="monitor-note" data-i18n="viewer.monitor.note">Everyone watching this host sees the monitor you choose.</p>
+      </div>
+
       <div id="pop-keys" class="pop narrow keys" hidden>
         <div class="pop-head"><span class="pop-title" data-i18n="viewer.keys.title">Send key combinations</span></div>
         <div id="keys-list" class="keylist"></div>

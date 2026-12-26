@@ -97,6 +97,7 @@ Settings); a flag wins over the file, and the agent then doesn't follow the file
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `--capture native\|mock` | `native` | `mock` = synthetic test pattern, input drawn on it |
+| `--mock-monitors` | `1` | pretend monitors of the mock source (1–4), to try the viewer's monitor picker |
 | `--fps` (`DALKER_FPS`) | `30` | max frame rate (1–120) |
 | `--bitrate-kbps` (`DALKER_BITRATE_KBPS`) | `6000` | H.264 target bitrate in kbit/s, the most a viewer gets (250–100000) |
 | `--max-width` (`DALKER_MAX_WIDTH`) | `1920` | downscale wider screens; `0` = always native |

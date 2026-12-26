@@ -66,7 +66,18 @@ pub enum HostCommand {
 /// The host as the MCP server sees it. Implemented by the agent.
 pub trait DesktopHandle: Send + Sync + 'static {
     /// Host facts for `get_host_info` (hostname, OS, capture backend, version, locked...).
+    /// `monitors` and `monitor` list the monitors that can be shown and the one shown now.
     fn info(&self) -> serde_json::Value;
+    /// Shows the monitor called `id` (one of `info()["monitors"]`; `None` = the primary one)
+    /// to everyone watching. Frames of the old monitor are withdrawn before it returns.
+    fn select_monitor(&self, id: Option<&str>) -> Result<(), String> {
+        let _ = id;
+        Err("this host can't show another monitor".into())
+    }
+    /// The id of the monitor shown now (`None` when the host has nothing to choose).
+    fn current_monitor(&self) -> Option<String> {
+        None
+    }
     /// Subscribes to captured frames.
     fn frames(&self) -> FrameWatch;
     /// False while frames must not be served (the border can't be shown).

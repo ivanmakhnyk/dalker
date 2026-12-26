@@ -27,6 +27,33 @@ pub struct DisplayInfo {
     pub height: u32,
 }
 
+/// One monitor the host can stream, in the desktop's own coordinates (physical pixels on
+/// Windows, layout pixels on GNOME).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MonitorInfo {
+    /// Stable name the backend selects it by: the GDI device name on Windows
+    /// (`\\.\DISPLAY2`), the connector on GNOME (`DP-1`).
+    pub id: String,
+    /// What to call it in a picker, such as `"Dell U2720Q"` or `"Display 2"`.
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    /// The monitor streamed when none is chosen.
+    pub primary: bool,
+}
+
+impl MonitorInfo {
+    /// The monitor called `id` in `monitors`, or the primary one when there is no such
+    /// monitor (it was unplugged) or none was asked for.
+    pub fn pick<'a>(monitors: &'a [MonitorInfo], id: Option<&str>) -> Option<&'a MonitorInfo> {
+        id.and_then(|id| monitors.iter().find(|m| m.id == id))
+            .or_else(|| monitors.iter().find(|m| m.primary))
+            .or_else(|| monitors.first())
+    }
+}
+
 /// An uncompressed, top-down frame.
 ///
 /// `data` is reference counted ([`Bytes`]) so one capture can be fanned out to
@@ -67,5 +94,44 @@ impl RawFrame {
             width: self.width,
             height: self.height,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MonitorInfo;
+
+    fn monitor(id: &str, primary: bool) -> MonitorInfo {
+        MonitorInfo {
+            id: id.into(),
+            name: id.into(),
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            primary,
+        }
+    }
+
+    #[test]
+    fn pick_falls_back_to_the_primary_monitor() {
+        let all = [monitor("DP-1", false), monitor("HDMI-1", true)];
+        let id = |m: Option<&MonitorInfo>| m.map(|m| m.id.clone());
+        assert_eq!(
+            id(MonitorInfo::pick(&all, Some("DP-1"))),
+            Some("DP-1".into())
+        );
+        assert_eq!(id(MonitorInfo::pick(&all, None)), Some("HDMI-1".into()));
+        assert_eq!(
+            id(MonitorInfo::pick(&all, Some("gone"))),
+            Some("HDMI-1".into()),
+            "an unplugged monitor falls back to the primary one"
+        );
+        assert_eq!(
+            id(MonitorInfo::pick(&[monitor("A", false)], None)),
+            Some("A".into()),
+            "no primary: the first one"
+        );
+        assert!(MonitorInfo::pick(&[], None).is_none());
     }
 }

@@ -13,6 +13,7 @@
   "viewer.grip": "Vilkite, kad perkeltumėte juostą · dukart spustelėkite, kad grąžintumėte į vietą",
   "viewer.btn.status": "Ryšio informacija",
   "viewer.btn.keys": "Siųsti klavišus ir sparčiuosius klavišus pagrindiniam kompiuteriui",
+  "viewer.btn.monitor": "Pasirinkite, kurį monitorių rodyti",
   "viewer.btn.aiTitle": "DI agentai (MCP prieigos raktai)",
   "viewer.btn.ai": "DI agentai",
   "viewer.btn.kbd": "Ekrano klaviatūra",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Srauto nustatymai pritaikomi prisijungus.",
   "viewer.set.reset": "Atkurti numatytuosius",
   "viewer.set.done": "Atlikta",
+
+  "viewer.monitor.title": "Rodyti monitorių",
+  "viewer.monitor.primary": "pagrindinis",
+  "viewer.monitor.note": "Visi, žiūrintys šį kompiuterį, mato jūsų pasirinktą monitorių.",
+  "viewer.monitor.failed": "Nepavyko perjungti monitoriaus: {error}",
 
   "viewer.keys.title": "Siųsti klavišų derinius",
   "viewer.keys.cadTitle": "Siųsti Ctrl+Alt+Del pagrindiniam kompiuteriui („Windows“ prisijungimas ir užrakinimo ekranas)",

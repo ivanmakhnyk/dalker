@@ -13,6 +13,7 @@
   "viewer.grip": "Seret untuk mengalihkan bar alat · dwiklik untuk meletakkannya semula",
   "viewer.btn.status": "Butiran sambungan",
   "viewer.btn.keys": "Hantar kekunci dan pintasan ke hos",
+  "viewer.btn.monitor": "Pilih monitor yang dipaparkan",
   "viewer.btn.aiTitle": "Ejen AI (token MCP)",
   "viewer.btn.ai": "Ejen AI",
   "viewer.btn.kbd": "Papan kekunci skrin",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Tetapan strim digunakan apabila bersambung.",
   "viewer.set.reset": "Tetapkan semula lalai",
   "viewer.set.done": "Selesai",
+
+  "viewer.monitor.title": "Paparkan monitor",
+  "viewer.monitor.primary": "utama",
+  "viewer.monitor.note": "Semua yang menonton hos ini melihat monitor yang anda pilih.",
+  "viewer.monitor.failed": "Tidak dapat menukar monitor: {error}",
 
   "viewer.keys.title": "Hantar gabungan kekunci",
   "viewer.keys.cadTitle": "Hantar Ctrl+Alt+Del ke hos (skrin log masuk dan kunci Windows)",

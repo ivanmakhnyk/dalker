@@ -13,6 +13,7 @@
   "viewer.grip": "Trascina per spostare la barra · doppio clic per rimetterla a posto",
   "viewer.btn.status": "Dettagli della connessione",
   "viewer.btn.keys": "Invia tasti e scorciatoie all’host",
+  "viewer.btn.monitor": "Scegli quale monitor mostrare",
   "viewer.btn.aiTitle": "Agenti IA (token MCP)",
   "viewer.btn.ai": "Agenti IA",
   "viewer.btn.kbd": "Tastiera su schermo",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Le impostazioni del flusso si applicano quando sei connesso.",
   "viewer.set.reset": "Ripristina predefiniti",
   "viewer.set.done": "Fine",
+
+  "viewer.monitor.title": "Mostra monitor",
+  "viewer.monitor.primary": "principale",
+  "viewer.monitor.note": "Tutti quelli che guardano questo host vedono il monitor scelto.",
+  "viewer.monitor.failed": "Impossibile cambiare monitor: {error}",
 
   "viewer.keys.title": "Invia combinazioni di tasti",
   "viewer.keys.cadTitle": "Invia Ctrl+Alt+Canc all’host (accesso e schermata di blocco di Windows)",

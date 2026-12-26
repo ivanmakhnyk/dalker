@@ -99,6 +99,9 @@ pub(crate) struct State {
     fresh: bool,
     /// Size of the last full screenshot: what the model's coordinates refer to.
     pub frame: Option<Frame>,
+    /// The monitor that screenshot showed. Mouse tools refuse to act on another one (a
+    /// viewer chose it since), whose pixels the model has not seen.
+    frame_monitor: Option<String>,
     /// `max_width` of the last full screenshot, reused by `screenshot_after`.
     pub max_width: u32,
     input: Bucket,
@@ -119,6 +122,7 @@ impl Session {
             closed: Arc::clone(&closed),
             fresh: false,
             frame: None,
+            frame_monitor: None,
             max_width: screen::DEFAULT_MAX_WIDTH,
             input: Bucket::new(limits.input_per_sec, limits.input_burst),
             shots: Bucket::new(limits.screenshots_per_sec, limits.screenshot_burst),
@@ -282,7 +286,24 @@ impl State {
         x: f64,
         y: f64,
     ) -> Result<NormPoint, String> {
+        if self.frame.is_some() {
+            let now = desktop.current_monitor();
+            if now != self.frame_monitor {
+                return Err(format!(
+                    "the host shows another monitor now ({}) than in your last screenshot; take a \
+                     screenshot before using the mouse",
+                    now.as_deref().unwrap_or("the primary one")
+                ));
+            }
+        }
         self.coordinate_frame(desktop).await?.to_norm(x, y)
+    }
+
+    /// Forgets the coordinate frame, so the next full screenshot sets a new one (another
+    /// monitor was chosen).
+    pub(crate) fn forget_frame(&mut self) {
+        self.frame = None;
+        self.frame_monitor = None;
     }
 
     /// Takes a screenshot. A full one becomes the new coordinate frame; a region does not.
@@ -295,12 +316,14 @@ impl State {
     ) -> Result<(Shot, String), String> {
         self.take_screenshot()?;
         let raw = self.latest_frame(desktop).await?;
-        self.encode_raw_frame(raw, max_width, format, region).await
+        self.encode_raw_frame(desktop, raw, max_width, format, region)
+            .await
     }
 
     /// Encodes a given `RawFrame` as a screenshot and updates the coordinate frame when `region` is `None`.
     pub(crate) async fn encode_raw_frame(
         &mut self,
+        desktop: &dyn DesktopHandle,
         raw: Arc<RawFrame>,
         max_width: u32,
         format: Option<Format>,
@@ -342,6 +365,7 @@ impl State {
                     width: shot.width,
                     height: shot.height,
                 });
+                self.frame_monitor = desktop.current_monitor();
                 self.max_width = max_width;
                 let scale = nw as f64 / shot.width as f64;
                 format!(

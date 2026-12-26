@@ -120,6 +120,9 @@ pub(crate) struct ScreenshotParams {
     format: Option<ImageFormat>,
     /// Crop to this part of the screen, at native resolution (zoom in on small text).
     region: Option<RegionParam>,
+    /// Show this monitor first: an `id` from `get_host_info`'s `monitors`, or `primary`.
+    /// Everyone watching the host sees the switch, and mouse tools then act on it.
+    display: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -465,7 +468,8 @@ impl DalkerTools {
 
     #[tool(
         description = "Facts about the host: hostname, OS, capture backend, Dalker version, screen size, whether \
-                          the screen is locked, whether input is available, and this token's scopes."
+                          the screen is locked, whether input is available, this token's scopes, and the monitors \
+                          (`monitors`, with the one shown now in `monitor`)."
     )]
     async fn get_host_info(&self, Extension(parts): Extension<Parts>) -> ToolResult {
         let (who, session) = tri!(self.begin(&parts, Scope::View)?);
@@ -499,7 +503,8 @@ impl DalkerTools {
     #[tool(
         description = "Captures the screen. Returns an image whose longest side is at most max_width (default \
                           1280); mouse tools take pixel coordinates of the last full screenshot. With `region` it \
-                          returns that part of the screen at native resolution instead (PNG), to read small text."
+                          returns that part of the screen at native resolution instead (PNG), to read small text. \
+                          On a host with several monitors, `display` switches to another one first."
     )]
     async fn screenshot(
         &self,
@@ -507,6 +512,11 @@ impl DalkerTools {
         Parameters(p): Parameters<ScreenshotParams>,
     ) -> ToolResult {
         let (who, session) = tri!(self.begin(&parts, Scope::View)?);
+        if p.display.is_some() && p.region.is_some() {
+            return fail(
+                "`display` and `region` can't be combined: switch with a full screenshot first",
+            );
+        }
         let region = p.region.map(|r| Region {
             x: r.x,
             y: r.y,
@@ -517,9 +527,10 @@ impl DalkerTools {
             &who,
             &session,
             "screenshot",
-            &match region {
-                Some(r) => format!("region x={} y={} w={} h={}", r.x, r.y, r.w, r.h),
-                None => "full".into(),
+            &match (region, &p.display) {
+                (Some(r), _) => format!("region x={} y={} w={} h={}", r.x, r.y, r.w, r.h),
+                (None, Some(d)) => format!("full display={d}"),
+                (None, None) => "full".into(),
             },
         );
         let format = p.format.map(|f| match f {
@@ -527,6 +538,14 @@ impl DalkerTools {
             ImageFormat::Png => Format::Png,
         });
         let mut state = session.state.lock().await;
+        if let Some(display) = &p.display {
+            let desktop = session.desktop();
+            let wanted = (display != "primary").then_some(display.as_str());
+            if desktop.current_monitor().as_deref() != wanted {
+                tri!(desktop.select_monitor(wanted));
+                state.forget_frame();
+            }
+        }
         let max = p.max_width.unwrap_or(screen::DEFAULT_MAX_WIDTH);
         let (shot, text) = tri!(
             state
@@ -1061,7 +1080,11 @@ impl DalkerTools {
                 ImageFormat::Jpeg => Format::Jpeg,
                 ImageFormat::Png => Format::Png,
             });
-            let (shot, text) = tri!(state.encode_raw_frame(frame, max, format, None).await);
+            let (shot, text) = tri!(
+                state
+                    .encode_raw_frame(desktop.as_ref(), frame, max, format, None)
+                    .await
+            );
             content.push(ContentBlock::text(text));
             content.push(image(&shot));
         }

@@ -13,6 +13,7 @@
   "viewer.grip": "Ziehen, um die Leiste zu verschieben · Doppelklick, um sie zurückzusetzen",
   "viewer.btn.status": "Verbindungsdetails",
   "viewer.btn.keys": "Tasten und Tastenkombinationen an den Host senden",
+  "viewer.btn.monitor": "Auswählen, welcher Bildschirm gezeigt wird",
   "viewer.btn.aiTitle": "KI-Agenten (MCP-Token)",
   "viewer.btn.ai": "KI-Agenten",
   "viewer.btn.kbd": "Bildschirmtastatur",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Stream-Einstellungen gelten, sobald eine Verbindung besteht.",
   "viewer.set.reset": "Standardwerte",
   "viewer.set.done": "Fertig",
+
+  "viewer.monitor.title": "Bildschirm zeigen",
+  "viewer.monitor.primary": "Hauptbildschirm",
+  "viewer.monitor.note": "Alle, die diesen Host ansehen, sehen den gewählten Bildschirm.",
+  "viewer.monitor.failed": "Bildschirm konnte nicht gewechselt werden: {error}",
 
   "viewer.keys.title": "Tastenkombinationen senden",
   "viewer.keys.cadTitle": "Strg+Alt+Entf an den Host senden (Windows-Anmeldung und Sperrbildschirm)",

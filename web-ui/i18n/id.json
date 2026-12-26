@@ -13,6 +13,7 @@
   "viewer.grip": "Seret untuk memindahkan bilah alat · klik dua kali untuk mengembalikannya",
   "viewer.btn.status": "Detail koneksi",
   "viewer.btn.keys": "Kirim tombol dan pintasan ke host",
+  "viewer.btn.monitor": "Pilih monitor yang ditampilkan",
   "viewer.btn.aiTitle": "Agen AI (token MCP)",
   "viewer.btn.ai": "Agen AI",
   "viewer.btn.kbd": "Keyboard layar",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Pengaturan stream diterapkan saat terhubung.",
   "viewer.set.reset": "Setel ulang default",
   "viewer.set.done": "Selesai",
+
+  "viewer.monitor.title": "Tampilkan monitor",
+  "viewer.monitor.primary": "utama",
+  "viewer.monitor.note": "Semua yang melihat host ini akan melihat monitor yang Anda pilih.",
+  "viewer.monitor.failed": "Tidak dapat mengganti monitor: {error}",
 
   "viewer.keys.title": "Kirim kombinasi tombol",
   "viewer.keys.cadTitle": "Kirim Ctrl+Alt+Del ke host (layar masuk dan kunci Windows)",

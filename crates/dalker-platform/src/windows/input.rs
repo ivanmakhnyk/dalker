@@ -19,12 +19,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE, KEYEVENTF_UNICODE, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC_EX,
     MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
-    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
-    MOUSE_EVENT_FLAGS, VIRTUAL_KEY, VK_CAPITAL,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN,
+    MOUSEEVENTF_XUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY, VK_CAPITAL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, WindowFromPoint,
-    GA_ROOT, SM_CXSCREEN, SM_CYSCREEN,
+    GA_ROOT, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
 };
 
 const XBUTTON1: u32 = 0x0001;
@@ -37,10 +38,68 @@ const WHEEL_DELTA: f32 = 120.0;
 /// as a tap that opens the Start menu.
 const DUMMY_VK: u16 = 0xE8;
 
-/// Injects input with `SendInput`: absolute mouse on the primary monitor and
+/// A rectangle of the virtual desktop, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Area {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+}
+
+impl Area {
+    /// The whole virtual desktop (every monitor).
+    fn virtual_desktop() -> Area {
+        unsafe {
+            Area {
+                x: GetSystemMetrics(SM_XVIRTUALSCREEN),
+                y: GetSystemMetrics(SM_YVIRTUALSCREEN),
+                width: GetSystemMetrics(SM_CXVIRTUALSCREEN).max(1) as u32,
+                height: GetSystemMetrics(SM_CYVIRTUALSCREEN).max(1) as u32,
+            }
+        }
+    }
+
+    /// The primary monitor, which starts at `(0, 0)`.
+    fn primary(display: DisplayInfo) -> Area {
+        Area {
+            x: 0,
+            y: 0,
+            width: display.width,
+            height: display.height,
+        }
+    }
+
+    /// The desktop pixel under a normalized point of this area.
+    fn pixel(self, p: NormPoint) -> (i32, i32) {
+        let (px, py) = p.to_pixels(self.width, self.height);
+        (self.x + px, self.y + py)
+    }
+}
+
+/// `SendInput`'s `0..=65535` absolute position (with `MOUSEEVENTF_VIRTUALDESK`) of a
+/// normalized point of the streamed monitor `area` on the virtual desktop `desk`.
+fn virtual_desk_absolute(p: NormPoint, area: Area, desk: Area) -> (i32, i32) {
+    let (px, py) = area.pixel(p);
+    let to_abs = |p: i32, origin: i32, size: u32| -> i32 {
+        let max = size.saturating_sub(1).max(1) as i64;
+        ((p - origin).clamp(0, max as i32) as i64 * 65535 / max) as i32
+    };
+    (
+        to_abs(px, desk.x, desk.width),
+        to_abs(py, desk.y, desk.height),
+    )
+}
+
+/// Injects input with `SendInput`: absolute mouse on the streamed monitor and
 /// keyboard by scancode (so the host's keyboard layout applies).
 pub struct SendInputInjector {
     display: DisplayInfo,
+    /// The streamed monitor (`None` = the primary one), its place on the virtual desktop,
+    /// and the virtual desktop itself.
+    monitor: Option<String>,
+    area: Area,
+    desk: Area,
     /// Partial scroll (Win32 sign convention) not yet sent as a whole notch.
     wheel_acc: (f32, f32),
     /// Integrity level RID of this process; `None` if it could not be read.
@@ -70,6 +129,9 @@ impl SendInputInjector {
         let own_integrity = unsafe { token_integrity_of(GetCurrentProcess()) };
         Self {
             display,
+            monitor: None,
+            area: Area::primary(display),
+            desk: Area::virtual_desktop(),
             wheel_acc: (0.0, 0.0),
             own_integrity,
             last_char: Instant::now(),
@@ -81,19 +143,27 @@ impl SendInputInjector {
         }
     }
 
-    /// Converts normalized coordinates to pixels of the streamed display and
-    /// then to the `0..=65535` absolute range `SendInput` expects for the
-    /// primary monitor.
+    /// Converts normalized coordinates to pixels of the streamed monitor and then to the
+    /// `0..=65535` absolute range `SendInput` expects for the virtual desktop.
     fn absolute(&self, x: f32, y: f32) -> (i32, i32) {
-        let (px, py) = NormPoint::new(x, y).to_pixels(self.display.width, self.display.height);
-        let to_abs = |p: i32, size: u32| -> i32 {
-            let max = size.saturating_sub(1).max(1) as i64;
-            ((p as i64 * 65535) / max) as i32
+        virtual_desk_absolute(NormPoint::new(x, y), self.area, self.desk)
+    }
+
+    /// Finds where the streamed monitor is on the virtual desktop now. Called when the
+    /// capture starts or changes size, and when another monitor is chosen.
+    fn locate_monitor(&mut self) {
+        self.desk = Area::virtual_desktop();
+        let monitors = super::monitors();
+        self.area = match dalker_core::MonitorInfo::pick(&monitors, self.monitor.as_deref()) {
+            Some(m) => Area {
+                x: m.x,
+                y: m.y,
+                width: m.width.max(1),
+                height: m.height.max(1),
+            },
+            None => Area::primary(self.display),
         };
-        (
-            to_abs(px, self.display.width),
-            to_abs(py, self.display.height),
-        )
+        tracing::debug!(area = ?self.area, desk = ?self.desk, "pointer mapped to the streamed monitor");
     }
 
     fn mouse(&self, dx: i32, dy: i32, data: u32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
@@ -276,9 +346,9 @@ impl SendInputInjector {
         Ok(())
     }
 
-    /// The top-level window under a point of the streamed (primary) display.
+    /// The top-level window under a point of the streamed monitor.
     fn window_at(&self, x: f32, y: f32) -> HWND {
-        let (px, py) = NormPoint::new(x, y).to_pixels(self.display.width, self.display.height);
+        let (px, py) = self.area.pixel(NormPoint::new(x, y));
         unsafe {
             let hwnd = WindowFromPoint(POINT { x: px, y: py });
             if hwnd.is_invalid() {
@@ -303,13 +373,24 @@ impl InputInjector for SendInputInjector {
 
     fn set_display(&mut self, display: DisplayInfo) {
         self.display = display;
+        self.locate_monitor();
+    }
+
+    fn set_monitor(&mut self, monitor: Option<&str>) {
+        self.monitor = monitor.map(str::to_owned);
+        self.locate_monitor();
     }
 
     fn inject(&mut self, event: &InputEvent) -> Result<(), InputError> {
         match event {
             InputEvent::MouseMove { x, y } => {
                 let (ax, ay) = self.absolute(*x, *y);
-                Self::send(&[self.mouse(ax, ay, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE)])
+                Self::send(&[self.mouse(
+                    ax,
+                    ay,
+                    0,
+                    MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                )])
             }
             InputEvent::MouseButton { button, down, x, y } => {
                 let (ax, ay) = self.absolute(*x, *y);
@@ -326,7 +407,12 @@ impl InputInjector for SendInputInjector {
                     (MouseButton::Forward, false) => (MOUSEEVENTF_XUP, XBUTTON2),
                 };
                 Self::send(&[
-                    self.mouse(ax, ay, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE),
+                    self.mouse(
+                        ax,
+                        ay,
+                        0,
+                        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                    ),
                     self.mouse(0, 0, data, flags),
                 ])?;
                 if *down {
@@ -718,22 +804,41 @@ mod tests {
         assert_eq!(vks('😀'), None);
     }
 
+    fn area(x: i32, y: i32, width: u32, height: u32) -> Area {
+        Area {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
     #[test]
     fn absolute_mapping_hits_corners() {
-        let inj = SendInputInjector {
-            display: DisplayInfo {
-                width: 1920,
-                height: 1080,
-            },
-            ..SendInputInjector::new()
-        };
-        assert_eq!(inj.absolute(0.0, 0.0), (0, 0));
-        assert_eq!(inj.absolute(1.0, 1.0), (65535, 65535));
-        let (x, y) = inj.absolute(0.5, 0.5);
+        let one = area(0, 0, 1920, 1080);
+        let abs = |x, y| virtual_desk_absolute(NormPoint::new(x, y), one, one);
+        assert_eq!(abs(0.0, 0.0), (0, 0));
+        assert_eq!(abs(1.0, 1.0), (65535, 65535));
+        let (x, y) = abs(0.5, 0.5);
         assert!(
             (32700..32800).contains(&x) && (32700..32800).contains(&y),
             "{x},{y}"
         );
+    }
+
+    #[test]
+    fn absolute_mapping_lands_on_the_streamed_monitor() {
+        // A 1280x1024 monitor left of a 1920x1080 primary, 56 px lower.
+        let desk = area(-1280, 0, 3200, 1080);
+        let left = area(-1280, 56, 1280, 1024);
+        let abs = |x, y| virtual_desk_absolute(NormPoint::new(x, y), left, desk);
+        assert_eq!(abs(0.0, 0.0), (0, 56 * 65535 / 1079));
+        assert_eq!(abs(1.0, 1.0), (1279 * 65535 / 3199, 65535));
+        assert_eq!(left.pixel(NormPoint::new(1.0, 0.0)), (-1, 56));
+        let primary = area(0, 0, 1920, 1080);
+        let abs = |x, y| virtual_desk_absolute(NormPoint::new(x, y), primary, desk);
+        assert_eq!(abs(0.0, 0.0), (1280 * 65535 / 3199, 0));
+        assert_eq!(abs(1.0, 1.0), (65535, 65535));
     }
 
     #[test]

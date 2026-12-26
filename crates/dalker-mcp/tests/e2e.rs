@@ -38,6 +38,8 @@ struct MockDesktop {
     clipboard: Mutex<MockClipboard>,
     commands: Mutex<Vec<(u64, HostCommand)>>,
     file_home: Mutex<Option<PathBuf>>,
+    /// Two pretend monitors, "left" (primary) and "right"; `None` = the primary one.
+    monitor: Mutex<Option<String>>,
 }
 
 impl MockDesktop {
@@ -53,6 +55,7 @@ impl MockDesktop {
             clipboard: Mutex::new(MockClipboard::new()),
             commands: Mutex::default(),
             file_home: Mutex::new(None),
+            monitor: Mutex::new(None),
         });
         let weak = Arc::downgrade(&me);
         let paired = injector.clone();
@@ -83,6 +86,23 @@ impl DesktopHandle for MockDesktop {
     }
     fn frames(&self) -> FrameWatch {
         self.frames.subscribe()
+    }
+    fn select_monitor(&self, id: Option<&str>) -> Result<(), String> {
+        if !matches!(id, None | Some("left" | "right")) {
+            return Err("no such monitor".into());
+        }
+        *self.monitor.lock().unwrap() = id.filter(|m| *m != "left").map(str::to_owned);
+        self.frames.send_replace(None);
+        Ok(())
+    }
+    fn current_monitor(&self) -> Option<String> {
+        Some(
+            self.monitor
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "left".into()),
+        )
     }
     fn open_viewer(&self) -> Result<u64, String> {
         self.viewers.fetch_add(1, Ordering::SeqCst);
@@ -453,6 +473,54 @@ async fn click_then_screenshot_shows_the_pointer() {
     assert!(ok(&r));
     assert_eq!(host.server.session_count(), 1);
     let _ = client.cancel().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn screenshots_switch_monitors_and_the_mouse_follows() {
+    let (secret, rec) = token("e2e", "view,input");
+    let host = start(vec![rec]).await;
+    let client = connect(&host.url, &secret).await;
+
+    let r = call(
+        &client,
+        "screenshot",
+        serde_json::json!({"display": "right"}),
+    )
+    .await;
+    assert!(ok(&r), "{}", text(&r));
+    assert_eq!(host.desktop.current_monitor().as_deref(), Some("right"));
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(ok(&r), "{}", text(&r));
+
+    // A viewer switches back: the model's coordinates are of the other monitor now.
+    host.desktop.select_monitor(None).unwrap();
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(!ok(&r));
+    assert!(text(&r).contains("another monitor"), "{}", text(&r));
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(ok(&r), "{}", text(&r));
+
+    let r = call(
+        &client,
+        "screenshot",
+        serde_json::json!({"display": "nope"}),
+    )
+    .await;
+    assert!(
+        !ok(&r) && text(&r).contains("no such monitor"),
+        "{}",
+        text(&r)
+    );
+    let both =
+        serde_json::json!({"display": "right", "region": {"x": 0, "y": 0, "w": 10, "h": 10}});
+    let r = call(&client, "screenshot", both).await;
+    assert!(
+        !ok(&r) && text(&r).contains("can't be combined"),
+        "{}",
+        text(&r)
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -130,6 +130,11 @@ async function pollLocked() {
   try {
     const now = await api("/api/info");
     showLocked(!!now.locked && !!dc && dc.readyState === "open");
+    if (JSON.stringify([now.monitors, now.monitor]) !== JSON.stringify([info.monitors, info.monitor])) {
+      info.monitors = now.monitors;
+      info.monitor = now.monitor;
+      renderMonitors();
+    }
   } catch (_) { /* transient; the connection state covers real failures */ }
 }
 
@@ -152,7 +157,7 @@ async function api(path, body) {
 
 // ---------------------------------------------------------------- toolbar
 
-const POPOVERS = { "pop-status": "btn-status", "pop-keys": "btn-keys", "pop-clip": "btn-clip", "pop-settings": "btn-settings", "pop-files": "btn-files" };
+const POPOVERS = { "pop-status": "btn-status", "pop-monitor": "btn-monitor", "pop-keys": "btn-keys", "pop-clip": "btn-clip", "pop-settings": "btn-settings", "pop-files": "btn-files" };
 
 function closePopover(id) {
   $(id).hidden = true;
@@ -168,6 +173,56 @@ function togglePopover(id) {
 
 $("btn-status").addEventListener("click", () => togglePopover("pop-status"));
 $("btn-keys").addEventListener("click", () => togglePopover("pop-keys"));
+$("btn-monitor").addEventListener("click", () => { togglePopover("pop-monitor"); renderMonitors(); });
+
+// ---------------------------------------------------------------- monitors
+//
+// A host with several monitors streams one at a time, the same one to every viewer; the host's
+// info lists them (`monitors`) and names the one streamed (`monitor`). Polled with the lock
+// state, so a switch made by another viewer or an AI agent shows here too.
+
+function renderMonitors() {
+  const monitors = Array.isArray(info.monitors) ? info.monitors : [];
+  $("btn-monitor").hidden = monitors.length < 2;
+  if (monitors.length < 2 && !$("pop-monitor").hidden) closePopover("pop-monitor");
+  const list = $("monitor-list");
+  list.replaceChildren();
+  for (const m of monitors) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.id = m.id;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(m.id === info.monitor));
+    const name = document.createElement("span");
+    name.textContent = m.name || m.id;
+    const size = document.createElement("kbd");
+    size.textContent = `${m.width}×${m.height}` + (m.primary ? ` · ${tr("viewer.monitor.primary")}` : "");
+    b.append(name, size);
+    list.append(b);
+  }
+}
+
+function noteMonitor(error) {
+  const note = $("monitor-note");
+  note.classList.toggle("error", !!error);
+  note.textContent = error ? tr("viewer.monitor.failed", { error }) : tr("viewer.monitor.note");
+}
+
+$("monitor-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.getAttribute("aria-checked") === "true") return;
+  try {
+    await api("/api/monitor", { id: b.dataset.id });
+    info.monitor = b.dataset.id;
+    noteMonitor(null);
+    renderMonitors();
+    closePopovers();
+    stage.focus({ preventScroll: true });
+  } catch (err) {
+    if (err.status === 401) { disconnect(); showLogin(tr("viewer.login.expired")); return; }
+    noteMonitor(err.message);
+  }
+});
 $("btn-clip").addEventListener("click", () => { togglePopover("pop-clip"); renderClip(); });
 $("btn-settings").addEventListener("click", () => { togglePopover("pop-settings"); renderSettings(); });
 
@@ -2243,6 +2298,7 @@ async function start() {
   $("s-system").textContent = [info.os, info.capture].filter(Boolean).join(" · ") || "–";
   $("s-version").textContent = info.version ? `Dalker ${info.version}` : "–";
   renderKeysMenu();
+  renderMonitors();
   $("set-version").textContent = info.version ? `v${info.version}` : "";
   $("btn-files").hidden = !info.files;
   renderSettings();
@@ -2274,6 +2330,7 @@ I18N.onChange(() => {
   if (fileHost.browsing) renderBrowser();
   $("btn-fullscreen").title = tr(document.fullscreenElement ? "viewer.btn.exitFullscreen" : "viewer.btn.fullscreen");
   renderKeysMenu();
+  renderMonitors();
 });
 renderLanguagePicker();
 

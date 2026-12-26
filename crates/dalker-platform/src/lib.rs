@@ -4,19 +4,21 @@
 //!
 //! | OS      | Capture                                 | Input                         |
 //! |---------|-----------------------------------------|-------------------------------|
-//! | Windows | DXGI Desktop Duplication (primary output)| `SendInput` (scancodes, absolute mouse) |
-//! | Linux   | GNOME screen cast, xdg-desktop-portal screen cast (other Wayland desktops), or the X11 root window via MIT-SHM | `/dev/uinput` virtual devices |
+//! | Windows | DXGI Desktop Duplication (any output)    | `SendInput` (scancodes, absolute mouse) |
+//! | Linux   | GNOME screen cast (any monitor), xdg-desktop-portal screen cast (other Wayland desktops), or the X11 root window via MIT-SHM | `/dev/uinput` virtual devices |
 //! | macOS   | ScreenCaptureKit (main display)          | `CGEventPost` (HID level)     |
 //!
 //! Use [`create_capturer`] / [`create_injector`] to get the backend for the
-//! current OS without any `cfg` at the call site. Every factory fails with a
+//! current OS without any `cfg` at the call site. [`monitors`] lists the monitors a viewer
+//! can choose from where the backend can stream more than one. Every factory fails with a
 //! [`PlatformError`], whose kind (not its text) tells callers how to retry and log. On
 //! macOS the agent must also run inside [`run_app`], which keeps the main thread for AppKit.
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use dalker_core::CaptureError;
 use dalker_core::{
-    Clipboard, FileAccess, InputInjector, PlatformError, ScreenCapturer, ViewerIndicator,
+    Clipboard, FileAccess, InputInjector, MonitorInfo, PlatformError, ScreenCapturer,
+    ViewerIndicator,
 };
 
 pub mod i18n;
@@ -133,11 +135,31 @@ fn no_session_yet() -> PlatformError {
     PlatformError::Transient("no desktop session yet (nobody signed in)".into())
 }
 
-/// Creates the native screen capturer for `desktop` (see [`Desktop::detect`]).
-pub fn create_capturer(desktop: Desktop) -> Result<Box<dyn ScreenCapturer>, PlatformError> {
+/// The monitors of `desktop` that can be streamed one at a time, chosen by
+/// [`MonitorInfo::id`] in [`create_capturer`]. Empty where the backend streams one fixed
+/// picture (X11: the whole X screen; other Wayland desktops: what the person at the host
+/// picks in the screen sharing dialog; macOS: the main display).
+pub fn monitors(desktop: Desktop) -> Vec<MonitorInfo> {
     match desktop {
         #[cfg(target_os = "windows")]
-        Desktop::Windows => Ok(Box::new(windows::DxgiCapturer::new()?)),
+        Desktop::Windows => windows::monitors(),
+        #[cfg(target_os = "linux")]
+        Desktop::Gnome => linux::gnome::monitors(),
+        _ => Vec::new(),
+    }
+}
+
+/// Creates the native screen capturer for `desktop` (see [`Desktop::detect`]), streaming
+/// `monitor` (a [`MonitorInfo::id`] from [`monitors`]). `None`, or a monitor that is gone,
+/// streams the primary one; backends without a choice ignore it.
+pub fn create_capturer(
+    desktop: Desktop,
+    monitor: Option<&str>,
+) -> Result<Box<dyn ScreenCapturer>, PlatformError> {
+    let _ = monitor;
+    match desktop {
+        #[cfg(target_os = "windows")]
+        Desktop::Windows => Ok(Box::new(windows::DxgiCapturer::new(monitor)?)),
         // ScreenCaptureKit is only "unsupported" until Screen Recording is allowed.
         #[cfg(target_os = "macos")]
         Desktop::Mac => match macos::SckCapturer::new() {
@@ -146,7 +168,7 @@ pub fn create_capturer(desktop: Desktop) -> Result<Box<dyn ScreenCapturer>, Plat
             Err(e) => Err(e.into()),
         },
         #[cfg(target_os = "linux")]
-        Desktop::Gnome => Ok(Box::new(linux::gnome::GnomeCapturer::new()?)),
+        Desktop::Gnome => Ok(Box::new(linux::gnome::GnomeCapturer::new(monitor)?)),
         #[cfg(target_os = "linux")]
         Desktop::PortalWayland => {
             // XWayland only shows X11 apps, so never pretend to capture the desktop with it.

@@ -13,6 +13,7 @@
   "viewer.grip": "Dra for å flytte verktøylinjen · dobbeltklikk for å sette den tilbake",
   "viewer.btn.status": "Tilkoblingsdetaljer",
   "viewer.btn.keys": "Send taster og snarveier til verten",
+  "viewer.btn.monitor": "Velg hvilken skjerm som vises",
   "viewer.btn.aiTitle": "KI-agenter (MCP-tokener)",
   "viewer.btn.ai": "KI-agenter",
   "viewer.btn.kbd": "Skjermtastatur",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Strøminnstillinger gjelder når du er tilkoblet.",
   "viewer.set.reset": "Tilbakestill",
   "viewer.set.done": "Ferdig",
+
+  "viewer.monitor.title": "Vis skjerm",
+  "viewer.monitor.primary": "primær",
+  "viewer.monitor.note": "Alle som ser på denne verten, ser skjermen du velger.",
+  "viewer.monitor.failed": "Kunne ikke bytte skjerm: {error}",
 
   "viewer.keys.title": "Send tastekombinasjoner",
   "viewer.keys.cadTitle": "Send Ctrl+Alt+Del til verten (Windows-pålogging og låseskjerm)",

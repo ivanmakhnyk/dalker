@@ -24,7 +24,7 @@ pub mod traits;
 pub use clipboard::{Clipboard, ClipboardError, MockClipboard, MAX_CLIPBOARD_BYTES};
 pub use error::{CaptureError, InputError, PlatformError};
 pub use files::{FileAccess, FileAccessFactory, FileEntry};
-pub use frame::{DisplayInfo, PixelFormat, RawFrame};
+pub use frame::{DisplayInfo, MonitorInfo, PixelFormat, RawFrame};
 pub use input::{InputEvent, InputTracker, MouseButton, NormPoint};
 pub use mock::{MockCapturer, MockInjector};
 pub use traits::{InputInjector, ScreenCapturer, ViewerIndicator};

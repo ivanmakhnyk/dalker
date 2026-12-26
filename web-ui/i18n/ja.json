@@ -13,6 +13,7 @@
   "viewer.grip": "ドラッグでツールバーを移動 · ダブルクリックで元の位置に戻す",
   "viewer.btn.status": "接続の詳細",
   "viewer.btn.keys": "キーとショートカットをホストに送信",
+  "viewer.btn.monitor": "表示するモニターを選択",
   "viewer.btn.aiTitle": "AI エージェント (MCP トークン)",
   "viewer.btn.ai": "AI エージェント",
   "viewer.btn.kbd": "スクリーンキーボード",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "ストリーム設定は接続時に適用されます。",
   "viewer.set.reset": "既定値に戻す",
   "viewer.set.done": "完了",
+
+  "viewer.monitor.title": "モニターを表示",
+  "viewer.monitor.primary": "メイン",
+  "viewer.monitor.note": "このホストを見ている全員に、選んだモニターが表示されます。",
+  "viewer.monitor.failed": "モニターを切り替えられませんでした: {error}",
 
   "viewer.keys.title": "キーの組み合わせを送信",
   "viewer.keys.cadTitle": "Ctrl+Alt+Del をホストに送信 (Windows のサインイン画面とロック画面)",

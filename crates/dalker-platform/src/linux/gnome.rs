@@ -19,8 +19,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use dalker_core::{
-    CaptureError, Clipboard, ClipboardError, DisplayInfo, PlatformError, RawFrame, ScreenCapturer,
-    ViewerIndicator,
+    CaptureError, Clipboard, ClipboardError, DisplayInfo, MonitorInfo, PlatformError, RawFrame,
+    ScreenCapturer, ViewerIndicator,
 };
 use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::{Connection, Proxy};
@@ -84,12 +84,12 @@ pub fn screen_locked() -> bool {
 
 // ---------------------------------------------------------------------------- layout
 
-/// Where the captured (primary) monitor lies on the GNOME desktop, in Mutter's layout
-/// coordinates. An absolute pointer device spans the whole desktop (every monitor), so
+/// Where the captured monitor (the primary one unless another was chosen) lies on the GNOME
+/// desktop, in Mutter's layout coordinates. An absolute pointer device spans the whole desktop (every monitor), so
 /// the injector needs this to land on the monitor that is streamed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MonitorLayout {
-    /// Offset of the primary monitor from the desktop's top-left corner.
+    /// Offset of the captured monitor from the desktop's top-left corner.
     pub x: u32,
     pub y: u32,
     pub width: u32,
@@ -113,7 +113,7 @@ pub(super) fn border_crop(stream_width: u32, layout_width: u32) -> u32 {
 }
 
 /// One logical monitor (a monitor, or mirrored monitors) in layout coordinates.
-/// `primary` marks the one that is streamed.
+/// `primary` marks the one that is streamed (GNOME's primary monitor unless another was chosen).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct LogicalRect {
     pub x: i32,
@@ -180,9 +180,81 @@ type Logical = (
 );
 type CurrentState = (u32, Vec<Monitor>, Vec<Logical>, HashMap<String, OwnedValue>);
 
-/// Reads the monitor layout from `org.gnome.Mutter.DisplayConfig` on the session bus.
-/// `None` when that is not available (not GNOME, or no session bus).
-pub fn monitor_layout(conn: &Connection) -> Option<MonitorLayout> {
+/// One logical monitor as Mutter reports it: the connector of its (first) monitor, the name
+/// GNOME Settings shows for it, and where it is (`primary` = GNOME's primary monitor).
+#[derive(Debug, Clone, PartialEq)]
+struct GnomeMonitor {
+    connector: String,
+    name: String,
+    rect: LogicalRect,
+}
+
+/// The rectangles of `monitors`, with `primary` moved to the one called `connector` when
+/// there is one (an unplugged monitor leaves GNOME's primary one streamed).
+fn streamed_rects(monitors: &[GnomeMonitor], connector: Option<&str>) -> Vec<LogicalRect> {
+    let chosen = connector.and_then(|c| monitors.iter().position(|m| m.connector == c));
+    monitors
+        .iter()
+        .enumerate()
+        .map(|(i, m)| LogicalRect {
+            primary: chosen.map_or(m.rect.primary, |c| c == i),
+            ..m.rect
+        })
+        .collect()
+}
+
+/// Reads the monitor layout from `org.gnome.Mutter.DisplayConfig` on the session bus, for
+/// the monitor on `connector` (`None` = the primary one). `None` when that is not available
+/// (not GNOME, or no session bus).
+pub fn monitor_layout(conn: &Connection, connector: Option<&str>) -> Option<MonitorLayout> {
+    layout_of(&streamed_rects(&current_monitors(conn)?, connector))
+}
+
+/// The monitors of the GNOME desktop this process runs in, by connector. Empty when there is
+/// no GNOME session bus.
+pub fn monitors() -> Vec<MonitorInfo> {
+    let Some(list) = Connection::session()
+        .ok()
+        .and_then(|c| current_monitors(&c))
+    else {
+        return Vec::new();
+    };
+    let mut list: Vec<MonitorInfo> = list
+        .into_iter()
+        .map(|m| MonitorInfo {
+            id: m.connector,
+            name: m.name,
+            x: m.rect.x,
+            y: m.rect.y,
+            width: m.rect.width,
+            height: m.rect.height,
+            primary: m.rect.primary,
+        })
+        .collect();
+    list.sort_by_key(|m| (m.x, m.y));
+    list
+}
+
+/// What GNOME Settings calls a monitor: its `display-name`, else vendor and product, else
+/// the connector.
+fn monitor_name(spec: &MonitorSpec, props: &HashMap<String, OwnedValue>) -> String {
+    if let Some(name) = props
+        .get("display-name")
+        .and_then(|v| String::try_from(v.clone()).ok())
+        .filter(|n| !n.trim().is_empty())
+    {
+        return name;
+    }
+    let (connector, vendor, product, _serial) = spec;
+    let known = |s: &str| !s.trim().is_empty() && s != "unknown";
+    match (known(vendor), known(product)) {
+        (true, true) => format!("{vendor} {product}"),
+        (false, true) => product.clone(),
+        _ => connector.clone(),
+    }
+}
+
+fn current_monitors(conn: &Connection) -> Option<Vec<GnomeMonitor>> {
     let proxy = Proxy::new(
         conn,
         "org.gnome.Mutter.DisplayConfig",
@@ -208,21 +280,31 @@ pub fn monitor_layout(conn: &Connection) -> Option<MonitorLayout> {
             })
             .map(|m| (m.1, m.2))
     };
-    let rects: Vec<LogicalRect> = logical
+    let found = logical
         .iter()
         .filter_map(|(x, y, scale, transform, primary, specs, _)| {
-            let mode = specs.iter().find_map(current_mode)?;
+            let (spec, mode) = specs
+                .iter()
+                .find_map(|s| current_mode(s).map(|mode| (s, mode)))?;
             let (width, height) = layout_size(mode, *scale, *transform, logical_pixels);
-            Some(LogicalRect {
-                x: *x,
-                y: *y,
-                width,
-                height,
-                primary: *primary,
+            let props = monitors
+                .iter()
+                .find(|(s, _, _)| s == spec)
+                .map(|(_, _, p)| p);
+            Some(GnomeMonitor {
+                connector: spec.0.clone(),
+                name: props.map_or_else(|| spec.0.clone(), |p| monitor_name(spec, p)),
+                rect: LogicalRect {
+                    x: *x,
+                    y: *y,
+                    width,
+                    height,
+                    primary: *primary,
+                },
             })
         })
         .collect();
-    layout_of(&rects)
+    Some(found)
 }
 
 // ---------------------------------------------------------------------------- capture
@@ -238,11 +320,12 @@ fn unsupported(msg: impl std::fmt::Display) -> CaptureError {
 }
 
 impl GnomeCapturer {
-    /// Starts a screen cast of the primary monitor.
+    /// Starts a screen cast of the monitor on `connector` (see [`monitors`]), or of the
+    /// primary monitor when that is `None` or not connected any more.
     ///
     /// Returns [`CaptureError::Unsupported`] when there is no GNOME screen-cast service
     /// on the session bus, so callers can fall back to X11.
-    pub fn new() -> Result<Self, CaptureError> {
+    pub fn new(connector: Option<&str>) -> Result<Self, CaptureError> {
         let conn =
             Connection::session().map_err(|e| unsupported(format!("no D-Bus session bus: {e}")))?;
         if !name_has_owner(&conn, SC) {
@@ -266,10 +349,23 @@ impl GnomeCapturer {
             .map_err(|e| backend("subscribe Closed", e))?;
 
         // Empty connector = primary monitor; cursor-mode 1 = cursor embedded in the frames.
+        // A monitor that was unplugged since it was chosen falls back to the primary one,
+        // as the injector does (see `monitor_layout`).
+        let connector = connector.filter(|c| {
+            let there =
+                current_monitors(&conn).is_some_and(|all| all.iter().any(|m| m.connector == *c));
+            if !there {
+                tracing::warn!(
+                    monitor = c,
+                    "monitor not connected; capturing the primary one"
+                );
+            }
+            there
+        });
         let mut props = HashMap::<&str, Value>::new();
         props.insert("cursor-mode", Value::U32(1));
         let stream_path: OwnedObjectPath = session
-            .call("RecordMonitor", &("", props))
+            .call("RecordMonitor", &(connector.unwrap_or(""), props))
             .map_err(|e| backend("RecordMonitor", e))?;
         let stream = Proxy::new(&conn, SC, stream_path, STREAM_IFACE)
             .map_err(|e| backend("Stream proxy", e))?;
@@ -305,7 +401,7 @@ impl GnomeCapturer {
         // The red border belongs on the host's screen, not in the viewer: cut it off every
         // frame. It is BORDER_INSET layout pixels wide, which is more stream pixels on a
         // scaled monitor. The injector skips the same strip (see `map_point`).
-        let crop = monitor_layout(&conn)
+        let crop = monitor_layout(&conn, connector)
             .map(|l| border_crop(w as u32, l.width))
             .unwrap_or(BORDER_INSET);
         let (w, h) = (
@@ -330,7 +426,13 @@ impl GnomeCapturer {
             })
             .map_err(|e| backend("spawn session watcher", e))?;
 
-        tracing::info!(width = w, height = h, node, "GNOME screen cast started");
+        tracing::info!(
+            width = w,
+            height = h,
+            node,
+            monitor = connector.unwrap_or("primary"),
+            "GNOME screen cast started"
+        );
         Ok(Self {
             conn,
             session_path,
@@ -688,6 +790,51 @@ mod tests {
             (1280, 0, 2560, 800)
         );
         assert!(layout_of(&[]).is_none());
+    }
+
+    fn gnome(connector: &str, x: i32, width: u32, primary: bool) -> GnomeMonitor {
+        GnomeMonitor {
+            connector: connector.into(),
+            name: connector.into(),
+            rect: rect(x, 0, width, 1080, primary),
+        }
+    }
+
+    #[test]
+    fn the_chosen_monitor_is_streamed() {
+        let all = [
+            gnome("eDP-1", 0, 1920, true),
+            gnome("DP-1", 1920, 2560, false),
+        ];
+        let primary = layout_of(&streamed_rects(&all, None)).unwrap();
+        assert_eq!((primary.x, primary.width), (0, 1920));
+        let dp = layout_of(&streamed_rects(&all, Some("DP-1"))).unwrap();
+        assert_eq!((dp.x, dp.width, dp.desktop_width), (1920, 2560, 4480));
+        let gone = layout_of(&streamed_rects(&all, Some("HDMI-1"))).unwrap();
+        assert_eq!(gone, primary, "an unplugged monitor leaves the primary one");
+    }
+
+    #[test]
+    fn monitor_names() {
+        let spec = |v: &str, p: &str| {
+            (
+                "DP-1".to_string(),
+                v.to_string(),
+                p.to_string(),
+                "0x1".to_string(),
+            )
+        };
+        let mut props = HashMap::new();
+        assert_eq!(monitor_name(&spec("DEL", "U2720Q"), &props), "DEL U2720Q");
+        assert_eq!(monitor_name(&spec("unknown", "unknown"), &props), "DP-1");
+        props.insert(
+            "display-name".to_string(),
+            OwnedValue::try_from(Value::from("Dell Inc. 27\"")).unwrap(),
+        );
+        assert_eq!(
+            monitor_name(&spec("DEL", "U2720Q"), &props),
+            "Dell Inc. 27\""
+        );
     }
 
     #[test]

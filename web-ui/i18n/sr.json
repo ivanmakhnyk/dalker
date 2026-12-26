@@ -13,6 +13,7 @@
   "viewer.grip": "Превуците да померите траку са алаткама · двоклик је враћа на место",
   "viewer.btn.status": "Детаљи везе",
   "viewer.btn.keys": "Пошаљи тастере и пречице домаћину",
+  "viewer.btn.monitor": "Изаберите који монитор да се приказује",
   "viewer.btn.aiTitle": "AI агенти (MCP токени)",
   "viewer.btn.ai": "AI агенти",
   "viewer.btn.kbd": "Тастатура на екрану",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Подешавања стрима се примењују када сте повезани.",
   "viewer.set.reset": "Врати подразумевано",
   "viewer.set.done": "Готово",
+
+  "viewer.monitor.title": "Прикажи монитор",
+  "viewer.monitor.primary": "главни",
+  "viewer.monitor.note": "Сви који гледају овај рачунар виде монитор који изаберете.",
+  "viewer.monitor.failed": "Монитор није могуће променити: {error}",
 
   "viewer.keys.title": "Пошаљи комбинације тастера",
   "viewer.keys.cadTitle": "Пошаљи Ctrl+Alt+Del домаћину (Windows пријава и закључани екран)",

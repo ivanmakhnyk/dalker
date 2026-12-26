@@ -13,6 +13,7 @@
   "viewer.grip": "ลากเพื่อย้ายแถบเครื่องมือ · ดับเบิลคลิกเพื่อย้ายกลับที่เดิม",
   "viewer.btn.status": "รายละเอียดการเชื่อมต่อ",
   "viewer.btn.keys": "ส่งแป้นและคีย์ลัดไปยังโฮสต์",
+  "viewer.btn.monitor": "เลือกจอภาพที่จะแสดง",
   "viewer.btn.aiTitle": "เอเจนต์ AI (โทเค็น MCP)",
   "viewer.btn.ai": "เอเจนต์ AI",
   "viewer.btn.kbd": "แป้นพิมพ์บนหน้าจอ",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "การตั้งค่าสตรีมจะมีผลเมื่อเชื่อมต่อ",
   "viewer.set.reset": "คืนค่าเริ่มต้น",
   "viewer.set.done": "เสร็จสิ้น",
+
+  "viewer.monitor.title": "แสดงจอภาพ",
+  "viewer.monitor.primary": "หลัก",
+  "viewer.monitor.note": "ทุกคนที่กำลังดูโฮสต์นี้จะเห็นจอภาพที่คุณเลือก",
+  "viewer.monitor.failed": "สลับจอภาพไม่ได้: {error}",
 
   "viewer.keys.title": "ส่งชุดแป้น",
   "viewer.keys.cadTitle": "ส่ง Ctrl+Alt+Del ไปยังโฮสต์ (หน้าจอลงชื่อเข้าใช้และล็อกของ Windows)",

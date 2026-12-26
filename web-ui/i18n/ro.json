@@ -13,6 +13,7 @@
   "viewer.grip": "Trageți pentru a muta bara · dublu clic pentru a o readuce la loc",
   "viewer.btn.status": "Detaliile conexiunii",
   "viewer.btn.keys": "Trimiteți taste și comenzi rapide către gazdă",
+  "viewer.btn.monitor": "Alege ce monitor se afișează",
   "viewer.btn.aiTitle": "Agenți IA (tokenuri MCP)",
   "viewer.btn.ai": "Agenți IA",
   "viewer.btn.kbd": "Tastatură pe ecran",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Setările fluxului se aplică după conectare.",
   "viewer.set.reset": "Resetați la implicit",
   "viewer.set.done": "Gata",
+
+  "viewer.monitor.title": "Afișează monitorul",
+  "viewer.monitor.primary": "principal",
+  "viewer.monitor.note": "Toți cei care urmăresc această gazdă văd monitorul ales de tine.",
+  "viewer.monitor.failed": "Monitorul nu a putut fi schimbat: {error}",
 
   "viewer.keys.title": "Trimiteți combinații de taste",
   "viewer.keys.cadTitle": "Trimiteți Ctrl+Alt+Del către gazdă (conectare și ecran de blocare Windows)",

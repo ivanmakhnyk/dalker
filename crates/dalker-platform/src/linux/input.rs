@@ -33,6 +33,8 @@ pub struct UinputInjector {
     /// Wayland and GNOME: the absolute device spans every monitor, while only one is
     /// streamed. `None` (X11) = the device spans exactly the captured screen.
     layout: Option<MonitorLayout>,
+    /// The streamed GNOME monitor's connector (`None` = the primary one).
+    monitor: Option<String>,
     gnome: Option<zbus::blocking::Connection>,
     /// Started for a Wayland session: GNOME may not be on the bus yet (the agent starts
     /// with the session), and other desktops' layout is known once a stream started, so
@@ -82,6 +84,7 @@ impl UinputInjector {
                 height: 1080,
             },
             layout: None,
+            monitor: None,
             gnome: None,
             wayland: super::is_wayland_session(),
             layout_checked: Instant::now(),
@@ -158,7 +161,7 @@ impl UinputInjector {
     fn desktop_layout(&self) -> Option<MonitorLayout> {
         self.gnome
             .as_ref()
-            .and_then(gnome::monitor_layout)
+            .and_then(|c| gnome::monitor_layout(c, self.monitor.as_deref()))
             .or_else(|| self.wayland.then(portal::monitor_layout).flatten())
     }
 
@@ -347,7 +350,7 @@ fn us_key(c: char) -> Option<(&'static str, bool)> {
 }
 
 /// Device position for a normalized point on the streamed screen. On GNOME the stream
-/// is the primary monitor minus the red border, so the picture maps onto the area inside
+/// is the chosen (by default the primary) monitor minus the red border, so the picture maps onto the area inside
 /// the border, and the outermost pixels of the picture reach out to the screen edge.
 fn map_point(p: NormPoint, display: DisplayInfo, layout: Option<MonitorLayout>) -> (i32, i32) {
     match layout {
@@ -412,6 +415,16 @@ impl InputInjector for UinputInjector {
         }
         self.display = display;
         self.rebuild_pointer();
+    }
+
+    fn set_monitor(&mut self, monitor: Option<&str>) {
+        if self.monitor.as_deref() == monitor {
+            return;
+        }
+        self.monitor = monitor.map(str::to_owned);
+        if self.gnome.is_some() || self.wayland {
+            self.refresh_layout();
+        }
     }
 
     fn inject(&mut self, event: &InputEvent) -> Result<(), InputError> {

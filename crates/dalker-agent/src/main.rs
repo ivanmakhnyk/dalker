@@ -19,6 +19,7 @@ mod cli;
 mod config_watch;
 mod diagnostics;
 mod listeners;
+mod monitors;
 mod settings;
 mod stream;
 mod tls;
@@ -507,10 +508,17 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
         CaptureMode::Mock => {
             let inj = MockInjector::new();
             let (w, h, fps) = (cli.mock_width, cli.mock_height, cli.fps);
+            let several = cli.mock_monitors > 1;
             let paired = inj.clone();
             (
-                Box::new(move || {
-                    Ok(Box::new(MockCapturer::new(w, h, fps).with_injector(&paired)) as _)
+                Box::new(move |monitor: Option<&str>| {
+                    let mut cap = MockCapturer::new(w, h, fps).with_injector(&paired);
+                    if several {
+                        // "mock-2" → "DISPLAY 2"
+                        let n = monitor.and_then(|m| m.strip_prefix("mock-")).unwrap_or("1");
+                        cap = cap.with_label(&format!("Display {n}"));
+                    }
+                    Ok(Box::new(cap) as _)
                 }),
                 Some(Box::new(inj)),
             )
@@ -529,7 +537,7 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
                     capture_name = name.to_string();
                     None
                 }
-                None => Some(dalker_platform::create_capturer(desktop)),
+                None => Some(dalker_platform::create_capturer(desktop, None)),
             };
             match probe {
                 None => {}
@@ -555,11 +563,19 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
             };
             // Detected again on every attempt: GNOME may come up after the agent.
             (
-                Box::new(|| dalker_platform::create_capturer(dalker_platform::Desktop::detect())),
+                Box::new(|monitor: Option<&str>| {
+                    dalker_platform::create_capturer(dalker_platform::Desktop::detect(), monitor)
+                }),
                 injector,
             )
         }
     };
+    let monitors = Arc::new(match cli.capture {
+        CaptureMode::Mock => {
+            monitors::Monitors::mock(cli.mock_monitors, cli.mock_width, cli.mock_height)
+        }
+        CaptureMode::Native => monitors::Monitors::native(),
+    });
     let (frame_tx, _) = watch::channel::<Option<Arc<RawFrame>>>(None);
     let (display_tx, display_rx) = watch::channel::<Option<DisplayInfo>>(None);
     let (control_tx, control_rx) = mpsc::unbounded_channel::<(SessionId, ControlMessage)>();
@@ -572,6 +588,7 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
     let active = Arc::new(AtomicUsize::new(0));
     spawn_capture_thread(
         capture_factory,
+        monitors.subscribe(),
         frame_tx.clone(),
         display_tx,
         Arc::clone(&active),
@@ -590,7 +607,13 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
     let clipboard_requests =
         spawn_clipboard_thread(clipboard_factory, clipboard_tx, Arc::clone(&active))?;
     let input_available = injector.is_some();
-    spawn_input_thread(injector, control_rx, display_rx, clipboard_requests.clone())?;
+    spawn_input_thread(
+        injector,
+        control_rx,
+        display_rx,
+        monitors.subscribe(),
+        clipboard_requests.clone(),
+    )?;
 
     let limits = stream::Limits {
         fps: cli.fps,
@@ -638,6 +661,7 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
         file_access: Arc::new(dalker_platform::open_file_access),
         mcp_active: Arc::new(AtomicUsize::new(0)),
         next_mcp_id: AtomicU64::new(1),
+        monitors,
     });
     let mcp = mcp_server(&cli, &signaling);
     // "Disconnect everyone" from the border's own controls (GNOME panel, macOS menu bar).
@@ -1099,7 +1123,16 @@ impl dalker_mcp::DesktopHandle for Agent {
             info[key] = self.info[key].clone();
         }
         info["locked"] = serde_json::Value::Bool(dalker_platform::screen_locked());
+        add_monitors(&mut info, &self.monitors);
         info
+    }
+
+    fn select_monitor(&self, id: Option<&str>) -> Result<(), String> {
+        Agent::select_monitor(self, id)
+    }
+
+    fn current_monitor(&self) -> Option<String> {
+        self.monitors.info()["monitor"].as_str().map(str::to_owned)
     }
 
     fn frames(&self) -> dalker_mcp::FrameWatch {
@@ -1210,9 +1243,20 @@ struct Agent {
     file_access: dalker_core::files::FileAccessFactory,
     mcp_active: Arc<AtomicUsize>,
     next_mcp_id: AtomicU64,
+    monitors: Arc<monitors::Monitors>,
 }
 
 impl Agent {
+    /// Streams the monitor called `id` (`None` = the primary one) to everyone watching.
+    fn select_monitor(&self, id: Option<&str>) -> Result<(), String> {
+        if self.monitors.select(id)? {
+            // Nobody may see (or click on) a frame of the old monitor as if it were the new
+            // one: viewers keep their last picture until the new monitor's first frame.
+            self.frames.send_replace(None);
+        }
+        Ok(())
+    }
+
     /// Ends every running WebRTC stream, telling each viewer why.
     fn end_streams(&self, reason: EndReason) {
         self.sign_out.send_replace(Some(reason));
@@ -1351,8 +1395,20 @@ impl SignalingHandler for Agent {
             "max_downscale": dalker_webrtc::settings::MAX_DOWNSCALE,
         });
         info["locked"] = serde_json::Value::Bool(dalker_platform::screen_locked());
+        add_monitors(&mut info, &self.monitors);
         info
     }
+
+    fn select_monitor(&self, id: Option<String>) -> Result<(), String> {
+        Agent::select_monitor(self, id.as_deref())
+    }
+}
+
+/// Adds the monitors viewers can choose from, and the one streamed, to the host's info.
+fn add_monitors(info: &mut serde_json::Value, monitors: &monitors::Monitors) {
+    let m = monitors.info();
+    info["monitors"] = m["monitors"].clone();
+    info["monitor"] = m["monitor"].clone();
 }
 
 // ------------------------------------------------------------------ capture
@@ -1369,10 +1425,13 @@ fn may_capture(
         && border_shown.load(Ordering::SeqCst)
 }
 
-type CaptureFactory = Box<dyn Fn() -> Result<Box<dyn ScreenCapturer>, PlatformError> + Send>;
+/// Starts the capture of a monitor (`None` = the primary one).
+type CaptureFactory =
+    Box<dyn Fn(Option<&str>) -> Result<Box<dyn ScreenCapturer>, PlatformError> + Send>;
 
 fn spawn_capture_thread(
     factory: CaptureFactory,
+    mut monitor: watch::Receiver<Option<String>>,
     frames: watch::Sender<Option<Arc<RawFrame>>>,
     display: watch::Sender<Option<DisplayInfo>>,
     viewers: Arc<AtomicUsize>,
@@ -1393,9 +1452,16 @@ fn spawn_capture_thread(
                     std::thread::sleep(Duration::from_millis(100));
                     continue;
                 }
+                // Another monitor was chosen: start over on it.
+                if monitor.has_changed().unwrap_or(false) {
+                    monitor.borrow_and_update();
+                    if capturer.take().is_some() {
+                        tracing::info!("switching to another monitor");
+                    }
+                }
                 let cap = match &mut capturer {
                     Some(c) => c,
-                    None => match factory() {
+                    None => match factory(monitor.borrow().as_deref()) {
                         Ok(c) => {
                             tracing::info!(backend = c.name(), display = ?c.display(), "capture started");
                             failures.recovered();
@@ -1410,8 +1476,10 @@ fn spawn_capture_thread(
                     },
                 };
                 match cap.next_frame(Duration::from_millis(100)) {
-                    // The border may have gone off while this frame was being grabbed.
+                    // The border may have gone off while this frame was being grabbed, or
+                    // another monitor been chosen.
                     Ok(Some(_)) if !may_capture(&frames, &viewers, &border_shown) => {}
+                    Ok(Some(_)) if monitor.has_changed().unwrap_or(false) => {}
                     Ok(Some(frame)) => {
                         let info = frame.display_info();
                         if *display.borrow() != Some(info) {
@@ -1443,6 +1511,7 @@ fn spawn_input_thread(
     mut injector: Option<Box<dyn InputInjector>>,
     mut control: mpsc::UnboundedReceiver<(SessionId, ControlMessage)>,
     mut display: watch::Receiver<Option<DisplayInfo>>,
+    mut monitor: watch::Receiver<Option<String>>,
     clipboard: std::sync::mpsc::Sender<ClipboardRequest>,
 ) -> Result<()> {
     std::thread::Builder::new()
@@ -1458,6 +1527,12 @@ fn spawn_input_thread(
                 }
             };
             while let Some((id, msg)) = control.blocking_recv() {
+                if monitor.has_changed().unwrap_or(false) {
+                    let chosen = monitor.borrow_and_update().clone();
+                    if let Some(inj) = &mut injector {
+                        inj.set_monitor(chosen.as_deref());
+                    }
+                }
                 if display.has_changed().unwrap_or(false) {
                     if let (Some(inj), Some(d)) = (&mut injector, *display.borrow_and_update()) {
                         tracing::debug!(?d, "input mapped to display");

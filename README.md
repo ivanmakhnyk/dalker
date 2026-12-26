@@ -146,6 +146,7 @@ everything else; drag it by its handle to move it, or fold it away with the arro
 | **Status** | The Dalker logo shows the connection: green when connected, amber while connecting, red when it failed, grey when disconnected. Click for details: resolution, frame rate, delay. |
 | **Clipboard** | Copy and paste text between the two computers (see below). |
 | **Files** | Send files to the remote computer or fetch files from it. |
+| **Monitor** (screen icon) | Choose which monitor to show, on a Windows or GNOME computer with more than one. Everyone watching sees the monitor you pick. |
 | **Keys** (keyboard icon) | Send Ctrl+Alt+Del, the Windows key, Alt+Tab and other combinations your own computer would catch. |
 | **AI agents** | Manage access for AI assistants (shown when that's turned on). |
 | **Settings** | Frame rate, bandwidth and resolution of the picture, fit-to-window or 1:1 view, keyboard mode, scrolling direction, and keeping the remote computer awake. |
@@ -285,8 +286,9 @@ those, the desktop asks once to allow screen sharing: click **Allow screen shari
 Settings, pick the screen and click **Share** (keep "Allow restoring on future sessions" ticked).
 If nobody does, the dialog opens when the first viewer connects, and that viewer waits until
 somebody at the computer answers it. Later connections start without asking. The Ubuntu login screen is not
-supported yet. With several monitors, the main one is shown (on KDE and sway, the one picked in
-that dialog).
+supported yet. With several monitors, GNOME shows the main one until a viewer picks another with
+the **Monitor** button; on KDE and sway it is the one picked in that dialog, and an Xorg session
+without GNOME shows all of them as one picture.
 
 **Where are the logs?**
 Windows: `C:\ProgramData\Dalker\logs`. Ubuntu: `journalctl -u dalker`. macOS:

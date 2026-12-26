@@ -13,6 +13,7 @@
   "viewer.grip": "Drag to move the toolbar · double-click to put it back",
   "viewer.btn.status": "Connection details",
   "viewer.btn.keys": "Send keys and shortcuts to the host",
+  "viewer.btn.monitor": "Choose which monitor to show",
   "viewer.btn.aiTitle": "AI agents (MCP tokens)",
   "viewer.btn.ai": "AI agents",
   "viewer.btn.kbd": "On-screen keyboard",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Stream settings apply when connected.",
   "viewer.set.reset": "Reset defaults",
   "viewer.set.done": "Done",
+
+  "viewer.monitor.title": "Show monitor",
+  "viewer.monitor.primary": "primary",
+  "viewer.monitor.note": "Everyone watching this host sees the monitor you choose.",
+  "viewer.monitor.failed": "Couldn't switch the monitor: {error}",
 
   "viewer.keys.title": "Send key combinations",
   "viewer.keys.cadTitle": "Send Ctrl+Alt+Del to the host (Windows sign-in and lock screen)",

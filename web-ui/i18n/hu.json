@@ -13,6 +13,7 @@
   "viewer.grip": "Húzza az eszköztár áthelyezéséhez · dupla kattintással visszakerül a helyére",
   "viewer.btn.status": "Kapcsolat részletei",
   "viewer.btn.keys": "Billentyűk és billentyűparancsok küldése a gazdagépnek",
+  "viewer.btn.monitor": "Válaszd ki, melyik monitor látsszon",
   "viewer.btn.aiTitle": "MI-ügynökök (MCP-tokenek)",
   "viewer.btn.ai": "MI-ügynökök",
   "viewer.btn.kbd": "Képernyő-billentyűzet",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "A közvetítési beállítások csatlakozáskor lépnek életbe.",
   "viewer.set.reset": "Alapértékek visszaállítása",
   "viewer.set.done": "Kész",
+
+  "viewer.monitor.title": "Monitor megjelenítése",
+  "viewer.monitor.primary": "elsődleges",
+  "viewer.monitor.note": "Mindenki, aki ezt a gépet nézi, a kiválasztott monitort látja.",
+  "viewer.monitor.failed": "Nem sikerült monitort váltani: {error}",
 
   "viewer.keys.title": "Billentyűkombinációk küldése",
   "viewer.keys.cadTitle": "Ctrl+Alt+Del küldése a gazdagépnek (Windows bejelentkezés és zárolási képernyő)",

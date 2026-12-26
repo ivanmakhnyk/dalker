@@ -13,6 +13,7 @@
   "viewer.grip": "Lohistage tööriistariba liigutamiseks · topeltklõps paneb selle tagasi",
   "viewer.btn.status": "Ühenduse üksikasjad",
   "viewer.btn.keys": "Saada hostile klahve ja kiirklahve",
+  "viewer.btn.monitor": "Vali, millist kuvarit näidata",
   "viewer.btn.aiTitle": "TI-agendid (MCP-tõendid)",
   "viewer.btn.ai": "TI-agendid",
   "viewer.btn.kbd": "Ekraaniklaviatuur",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "Voo seaded rakenduvad ühendatuna.",
   "viewer.set.reset": "Taasta vaikeväärtused",
   "viewer.set.done": "Valmis",
+
+  "viewer.monitor.title": "Näita kuvarit",
+  "viewer.monitor.primary": "peamine",
+  "viewer.monitor.note": "Kõik, kes seda hosti vaatavad, näevad sinu valitud kuvarit.",
+  "viewer.monitor.failed": "Kuvarit ei õnnestunud vahetada: {error}",
 
   "viewer.keys.title": "Saada klahvikombinatsioone",
   "viewer.keys.cadTitle": "Saada hostile Ctrl+Alt+Del (Windowsi sisselogimine ja lukustuskuva)",

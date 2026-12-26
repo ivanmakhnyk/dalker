@@ -13,6 +13,7 @@
   "viewer.grip": "टूलबार हटाने के लिए खींचें · वापस रखने के लिए डबल-क्लिक करें",
   "viewer.btn.status": "कनेक्शन विवरण",
   "viewer.btn.keys": "होस्ट को कुंजियाँ और शॉर्टकट भेजें",
+  "viewer.btn.monitor": "चुनें कि कौन-सा मॉनिटर दिखाना है",
   "viewer.btn.aiTitle": "AI एजेंट (MCP टोकन)",
   "viewer.btn.ai": "AI एजेंट",
   "viewer.btn.kbd": "ऑन-स्क्रीन कीबोर्ड",
@@ -227,6 +228,11 @@
   "viewer.set.whenConnected": "स्ट्रीम सेटिंग्स कनेक्ट होने पर लागू होती हैं।",
   "viewer.set.reset": "डिफ़ॉल्ट पर रीसेट करें",
   "viewer.set.done": "हो गया",
+
+  "viewer.monitor.title": "मॉनिटर दिखाएँ",
+  "viewer.monitor.primary": "मुख्य",
+  "viewer.monitor.note": "इस होस्ट को देखने वाले सभी लोग आपका चुना हुआ मॉनिटर देखते हैं।",
+  "viewer.monitor.failed": "मॉनिटर नहीं बदला जा सका: {error}",
 
   "viewer.keys.title": "कुंजी संयोजन भेजें",
   "viewer.keys.cadTitle": "होस्ट को Ctrl+Alt+Del भेजें (Windows साइन-इन और लॉक स्क्रीन)",
