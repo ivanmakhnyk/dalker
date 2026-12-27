@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "登入已逾時。請重新登入。",
   "viewer.login.hostRestarted": "主機已重新啟動。請重新登入。",
   "viewer.login.sessionEnded": "你在主機上的工作階段已結束。請重新登入。",
+  "viewer.viewOnly.badge": "僅檢視",
+  "viewer.viewOnly.title": "以僅檢視身分登入：滑鼠、鍵盤、剪貼簿和檔案不會傳到主機。",
 
   "viewer.clip.title": "剪貼簿",
   "viewer.clip.auto": "自動同步",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "other": "密碼至少需要 {n} 個字元。" },
   "settings.pw.mismatch": "兩次輸入的密碼不相符。",
   "settings.pw.changed": "密碼已變更。所有已連線的人都已登出。",
+  "settings.vpw.title": "僅檢視密碼",
+  "settings.vpw.set": "已設定：登入後僅能檢視",
+  "settings.vpw.none": "未設定",
+  "settings.vpw.hint": "選用。用它登入只能觀看畫面，無法控制：不能使用滑鼠、鍵盤、剪貼簿或檔案。變更或移除後，使用它登入的人會被登出。",
+  "settings.vpw.remove": "移除",
+  "settings.vpw.changed": "已設定僅檢視密碼。使用舊密碼的人已被登出。",
+  "settings.vpw.removed": "已移除僅檢視密碼。使用它的人已被登出。",
 
   "settings.share.title": "螢幕分享",
   "settings.share.allow": "立即允許螢幕分享",

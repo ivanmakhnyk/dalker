@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Tu inicio de sesión caducó. Vuelve a iniciar sesión.",
   "viewer.login.hostRestarted": "El equipo remoto se reinició. Vuelve a iniciar sesión.",
   "viewer.login.sessionEnded": "Tu sesión terminó en el equipo remoto. Vuelve a iniciar sesión.",
+  "viewer.viewOnly.badge": "Solo ver",
+  "viewer.viewOnly.title": "Sesión solo para ver: tu ratón, teclado, portapapeles y archivos no llegan al equipo.",
 
   "viewer.clip.title": "Portapapeles",
   "viewer.clip.auto": "Sincronizar automáticamente",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "La contraseña debe tener al menos {n} carácter.", "many": "La contraseña debe tener al menos {n} caracteres.", "other": "La contraseña debe tener al menos {n} caracteres." },
   "settings.pw.mismatch": "Las dos contraseñas no coinciden.",
   "settings.pw.changed": "Contraseña cambiada. Se cerró la sesión de todos los que estaban conectados.",
+  "settings.vpw.title": "Contraseña solo para ver",
+  "settings.vpw.set": "Definida: inicia sesión solo para ver",
+  "settings.vpw.none": "Sin definir",
+  "settings.vpw.hint": "Opcional. Inicia sesión para ver la pantalla sin controlarla: sin ratón, teclado, portapapeles ni archivos. Cambiarla o quitarla cierra la sesión de quien la usó.",
+  "settings.vpw.remove": "Quitar",
+  "settings.vpw.changed": "Contraseña solo para ver definida. Quien usaba la anterior ha cerrado sesión.",
+  "settings.vpw.removed": "Contraseña solo para ver eliminada. Quien la usaba ha cerrado sesión.",
 
   "settings.share.title": "Compartir pantalla",
   "settings.share.allow": "Permitir compartir pantalla ahora",

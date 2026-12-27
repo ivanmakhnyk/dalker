@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Oturum açma süreniz doldu. Yeniden oturum açın.",
   "viewer.login.hostRestarted": "Ana bilgisayar yeniden başlatıldı. Yeniden oturum açın.",
   "viewer.login.sessionEnded": "Oturumunuz ana bilgisayarda sona erdi. Yeniden oturum açın.",
+  "viewer.viewOnly.badge": "Yalnızca izleme",
+  "viewer.viewOnly.title": "İzlemek için oturum açtınız: fare, klavye, pano ve dosyalar ana bilgisayara ulaşmaz.",
 
   "viewer.clip.title": "Pano",
   "viewer.clip.auto": "Otomatik eşitle",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Parola en az {n} karakter olmalı.", "other": "Parola en az {n} karakter olmalı." },
   "settings.pw.mismatch": "İki parola eşleşmiyor.",
   "settings.pw.changed": "Parola değiştirildi. Bağlı olan herkesin oturumu kapatıldı.",
+  "settings.vpw.title": "Yalnızca izleme parolası",
+  "settings.vpw.set": "Ayarlı: yalnızca izlemek için oturum açar",
+  "settings.vpw.none": "Ayarlı değil",
+  "settings.vpw.hint": "İsteğe bağlı. Ekranı kontrol etmeden izlemek için oturum açar: fare, klavye, pano veya dosya yok. Değiştirmek ya da kaldırmak onu kullananların oturumunu kapatır.",
+  "settings.vpw.remove": "Kaldır",
+  "settings.vpw.changed": "Yalnızca izleme parolası ayarlandı. Eskisini kullananların oturumu kapatıldı.",
+  "settings.vpw.removed": "Yalnızca izleme parolası kaldırıldı. Onu kullananların oturumu kapatıldı.",
 
   "settings.share.title": "Ekran Paylaşımı",
   "settings.share.allow": "Ekran paylaşımına şimdi izin ver",

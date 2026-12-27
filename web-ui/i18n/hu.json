@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "A bejelentkezés lejárt. Jelentkezzen be újra.",
   "viewer.login.hostRestarted": "A gazdagép újraindult. Jelentkezzen be újra.",
   "viewer.login.sessionEnded": "A munkamenet véget ért a gazdagépen. Jelentkezzen be újra.",
+  "viewer.viewOnly.badge": "Csak nézés",
+  "viewer.viewOnly.title": "Csak nézésre jelentkezett be: egér, billentyűzet, vágólap és fájlok nem jutnak el a gazdagéphez.",
 
   "viewer.clip.title": "Vágólap",
   "viewer.clip.auto": "Automatikus szinkronizálás",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "A jelszónak legalább {n} karakterből kell állnia.", "other": "A jelszónak legalább {n} karakterből kell állnia." },
   "settings.pw.mismatch": "A két jelszó nem egyezik.",
   "settings.pw.changed": "A jelszó megváltozott. Mindenki, aki csatlakozva volt, ki lett jelentkeztetve.",
+  "settings.vpw.title": "Csak megtekintési jelszó",
+  "settings.vpw.set": "Beállítva: csak nézésre jelentkeztet be",
+  "settings.vpw.none": "Nincs beállítva",
+  "settings.vpw.hint": "Nem kötelező. Vezérlés nélküli nézésre jelentkeztet be: nincs egér, billentyűzet, vágólap és fájl. Módosítása vagy törlése kijelentkezteti, aki használta.",
+  "settings.vpw.remove": "Törlés",
+  "settings.vpw.changed": "Csak megtekintési jelszó beállítva. Aki a régit használta, kijelentkezett.",
+  "settings.vpw.removed": "Csak megtekintési jelszó törölve. Aki használta, kijelentkezett.",
 
   "settings.share.title": "Képernyőmegosztás",
   "settings.share.allow": "Képernyőmegosztás engedélyezése most",

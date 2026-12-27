@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Jūsų prisijungimas baigėsi. Prisijunkite iš naujo.",
   "viewer.login.hostRestarted": "Pagrindinis kompiuteris paleistas iš naujo. Prisijunkite iš naujo.",
   "viewer.login.sessionEnded": "Jūsų seansas pagrindiniame kompiuteryje baigėsi. Prisijunkite iš naujo.",
+  "viewer.viewOnly.badge": "Tik peržiūra",
+  "viewer.viewOnly.title": "Prisijungta tik žiūrėti: pelė, klaviatūra, iškarpinė ir failai nepasiekia pagrindinio kompiuterio.",
 
   "viewer.clip.title": "Iškarpinė",
   "viewer.clip.auto": "Sinchronizuoti automatiškai",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Slaptažodį turi sudaryti bent {n} simbolis.", "few": "Slaptažodį turi sudaryti bent {n} simboliai.", "many": "Slaptažodį turi sudaryti bent {n} simbolio.", "other": "Slaptažodį turi sudaryti bent {n} simbolių." },
   "settings.pw.mismatch": "Slaptažodžiai nesutampa.",
   "settings.pw.changed": "Slaptažodis pakeistas. Visi, kurie buvo prisijungę, atjungti.",
+  "settings.vpw.title": "Slaptažodis tik peržiūrai",
+  "settings.vpw.set": "Nustatytas: prisijungiama tik žiūrėti",
+  "settings.vpw.none": "Nenustatytas",
+  "settings.vpw.hint": "Neprivaloma. Prisijungiama žiūrėti ekraną be valdymo: be pelės, klaviatūros, iškarpinės ir failų. Pakeitus ar pašalinus atjungiami visi, kurie juo naudojosi.",
+  "settings.vpw.remove": "Pašalinti",
+  "settings.vpw.changed": "Slaptažodis tik peržiūrai nustatytas. Naudojusieji senuoju atjungti.",
+  "settings.vpw.removed": "Slaptažodis tik peržiūrai pašalintas. Juo naudojusieji atjungti.",
 
   "settings.share.title": "Ekrano bendrinimas",
   "settings.share.allow": "Leisti bendrinti ekraną dabar",

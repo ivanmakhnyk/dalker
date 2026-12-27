@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Din inloggning har gått ut. Logga in igen.",
   "viewer.login.hostRestarted": "Värden startade om. Logga in igen.",
   "viewer.login.sessionEnded": "Din session avslutades på värden. Logga in igen.",
+  "viewer.viewOnly.badge": "Bara titta",
+  "viewer.viewOnly.title": "Inloggad för att titta: mus, tangentbord, urklipp och filer når inte värden.",
 
   "viewer.clip.title": "Urklipp",
   "viewer.clip.auto": "Synkronisera automatiskt",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Lösenordet måste ha minst {n} tecken.", "other": "Lösenordet måste ha minst {n} tecken." },
   "settings.pw.mismatch": "De två lösenorden stämmer inte överens.",
   "settings.pw.changed": "Lösenordet ändrades. Alla som var anslutna har loggats ut.",
+  "settings.vpw.title": "Lösenord för att bara titta",
+  "settings.vpw.set": "Angivet: loggar in för att titta",
+  "settings.vpw.none": "Inte angivet",
+  "settings.vpw.hint": "Valfritt. Loggar in för att se skärmen utan att styra: ingen mus, tangentbord, urklipp eller filer. Att ändra eller ta bort det loggar ut alla som använde det.",
+  "settings.vpw.remove": "Ta bort",
+  "settings.vpw.changed": "Lösenord för att bara titta angivet. De som använde det gamla har loggats ut.",
+  "settings.vpw.removed": "Lösenord för att bara titta borttaget. De som använde det har loggats ut.",
 
   "settings.share.title": "Skärmdelning",
   "settings.share.allow": "Tillåt skärmdelning nu",

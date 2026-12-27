@@ -105,6 +105,10 @@ function render(s) {
       ? `${ICON.shield}<span>${esc(tr("settings.pw.set"))}</span>`
       : `${ICON.alert}<span>${esc(tr("settings.pw.none"))}</span>`;
     $("pw-hint").textContent = tr("settings.pw.hint", { n: s.min_password });
+    const vpw = $("vpw-badge");
+    vpw.className = "badge " + (s.web.view_password_set ? "ok" : "");
+    vpw.textContent = tr(s.web.view_password_set ? "settings.vpw.set" : "settings.vpw.none");
+    $("vpw-remove").hidden = !s.web.view_password_set;
     $("web-port-default").textContent = tr("settings.default", { port: 8742 });
     renderStream(s.stream);
     renderStun(s.stun);
@@ -574,32 +578,48 @@ for (const [id, path, kind] of [["web-port", "/api/settings/web", "web"], ["mcp-
   });
 }
 
-function validatePassword() {
-  const a = $("pw-new").value;
-  const b = $("pw-repeat").value;
+// The access password ("pw") and the optional view-only one ("vpw") work alike.
+function validatePassword(p = "pw") {
+  const a = $(p + "-new").value;
+  const b = $(p + "-repeat").value;
   const min = state?.min_password ?? 8;
   let err = "";
   if (a && [...a].length < min) err = tr("settings.pw.tooShort", { n: min });
   else if (a && b && a !== b) err = tr("settings.pw.mismatch");
-  $("pw-error").textContent = err;
-  $("pw-apply").disabled = !a || !b || !!err;
+  $(p + "-error").textContent = err;
+  $(p + "-apply").disabled = !a || !b || !!err;
 }
-$("pw-new").addEventListener("input", validatePassword);
-$("pw-repeat").addEventListener("input", validatePassword);
-$("pw-repeat").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pw-apply").click(); });
-$("pw-apply").addEventListener("click", async () => {
-  validatePassword();
-  if ($("pw-apply").disabled) return;
-  $("pw-apply").disabled = true;
+for (const [p, path, done] of [
+  ["pw", "/api/settings/password", "settings.pw.changed"],
+  ["vpw", "/api/settings/view-password", "settings.vpw.changed"],
+]) {
+  $(p + "-new").addEventListener("input", () => validatePassword(p));
+  $(p + "-repeat").addEventListener("input", () => validatePassword(p));
+  $(p + "-repeat").addEventListener("keydown", (e) => { if (e.key === "Enter") $(p + "-apply").click(); });
+  $(p + "-apply").addEventListener("click", async () => {
+    validatePassword(p);
+    if ($(p + "-apply").disabled) return;
+    $(p + "-apply").disabled = true;
+    try {
+      const data = await api("POST", path, { password: $(p + "-new").value, repeat: $(p + "-repeat").value });
+      $(p + "-new").value = "";
+      $(p + "-repeat").value = "";
+      applyResult(data, tr(done));
+    } catch (err) {
+      $(p + "-error").textContent = err.message;
+    } finally {
+      validatePassword(p);
+    }
+  });
+}
+$("vpw-remove").addEventListener("click", async () => {
+  $("vpw-remove").disabled = true;
   try {
-    const data = await api("POST", "/api/settings/password", { password: $("pw-new").value, repeat: $("pw-repeat").value });
-    $("pw-new").value = "";
-    $("pw-repeat").value = "";
-    applyResult(data, tr("settings.pw.changed"));
+    applyResult(await api("POST", "/api/settings/view-password", { remove: true }), tr("settings.vpw.removed"));
   } catch (err) {
-    $("pw-error").textContent = err.message;
+    $("vpw-error").textContent = err.message;
   } finally {
-    validatePassword();
+    $("vpw-remove").disabled = false;
   }
 });
 
@@ -607,8 +627,9 @@ for (const eye of document.querySelectorAll(".eye")) {
   eye.addEventListener("click", () => {
     const input = $(eye.dataset.for);
     const show = input.type === "password";
-    for (const id of ["pw-new", "pw-repeat"]) $(id).type = show ? "text" : "password";
-    for (const e of document.querySelectorAll(".eye")) {
+    const grid = eye.closest(".pw-grid");
+    for (const i of grid.querySelectorAll("input")) i.type = show ? "text" : "password";
+    for (const e of grid.querySelectorAll(".eye")) {
       e.setAttribute("aria-pressed", String(show));
       e.title = e.ariaLabel = tr(show ? "settings.pw.hide" : "settings.pw.show");
     }

@@ -28,8 +28,22 @@ pub const MIN_PASSWORD_LEN: usize = 8;
 /// Lowest port the settings window accepts (below needs root on Linux and clashes easily).
 pub const MIN_PORT: u16 = 1024;
 
-const KEY_PASSWORD_HASH: &str = "DALKER_PASSWORD_HASH";
+pub const KEY_PASSWORD_HASH: &str = "DALKER_PASSWORD_HASH";
 const KEY_PASSWORD: &str = "DALKER_PASSWORD";
+/// The optional second password, which signs in to watch only.
+pub const KEY_VIEW_PASSWORD_HASH: &str = "DALKER_VIEW_PASSWORD_HASH";
+/// Why the access password and the view-only one can't be the same.
+pub const SAME_PASSWORDS: &str =
+    "The view-only password must differ from the access password (that one would win).";
+
+/// Whether `password` is the one whose hash the config file `text` keeps under `key`.
+pub fn password_matches(text: &str, key: &str, password: &str) -> bool {
+    cli::parse_config(text)
+        .iter()
+        .rev()
+        .find(|(k, _)| k == key)
+        .is_some_and(|(_, hash)| dalker_web::verify_password(hash, password))
+}
 
 /// Opens the settings window for the config file at `path`.
 pub fn run(path: &std::path::Path, elevated: bool, no_window: bool) -> Result<()> {
@@ -97,6 +111,8 @@ pub struct Saved {
     pub tls_redirect: bool,
     pub tls_own: bool,
     pub password_set: bool,
+    /// Whether `DALKER_VIEW_PASSWORD_HASH` is set.
+    pub view_password_set: bool,
     /// `DALKER_FPS`, `DALKER_BITRATE_KBPS`, `DALKER_MAX_WIDTH` (defaults where missing).
     pub stream: crate::stream::Limits,
     /// Whether the file sets any stream limit (the window's "Custom stream limits" switch).
@@ -159,6 +175,7 @@ impl Saved {
             stun: crate::stun::Stun::from_value(get(crate::stun::KEY)),
             password_set: get(KEY_PASSWORD_HASH).is_some_and(|v| !v.is_empty())
                 || get(KEY_PASSWORD).is_some_and(|v| !v.is_empty()),
+            view_password_set: get(KEY_VIEW_PASSWORD_HASH).is_some_and(|v| !v.trim().is_empty()),
             secrets: pairs
                 .iter()
                 .filter_map(|(k, v)| {

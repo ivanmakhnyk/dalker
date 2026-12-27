@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Lượt đăng nhập của bạn đã hết hạn. Hãy đăng nhập lại.",
   "viewer.login.hostRestarted": "Máy chủ đã khởi động lại. Hãy đăng nhập lại.",
   "viewer.login.sessionEnded": "Phiên của bạn trên máy chủ đã kết thúc. Hãy đăng nhập lại.",
+  "viewer.viewOnly.badge": "Chỉ xem",
+  "viewer.viewOnly.title": "Đã đăng nhập chỉ để xem: chuột, bàn phím, bảng nhớ tạm và tệp không đến được máy chủ.",
 
   "viewer.clip.title": "Bảng nhớ tạm",
   "viewer.clip.auto": "Tự động đồng bộ",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "other": "Mật khẩu phải có ít nhất {n} ký tự." },
   "settings.pw.mismatch": "Hai mật khẩu không khớp.",
   "settings.pw.changed": "Đã đổi mật khẩu. Mọi người đang kết nối đã bị đăng xuất.",
+  "settings.vpw.title": "Mật khẩu chỉ xem",
+  "settings.vpw.set": "Đã đặt: đăng nhập chỉ để xem",
+  "settings.vpw.none": "Chưa đặt",
+  "settings.vpw.hint": "Tùy chọn. Đăng nhập để xem màn hình mà không điều khiển: không chuột, bàn phím, bảng nhớ tạm hay tệp. Đổi hoặc xóa sẽ đăng xuất những ai đã dùng nó.",
+  "settings.vpw.remove": "Xóa",
+  "settings.vpw.changed": "Đã đặt mật khẩu chỉ xem. Những ai dùng mật khẩu cũ đã bị đăng xuất.",
+  "settings.vpw.removed": "Đã xóa mật khẩu chỉ xem. Những ai dùng nó đã bị đăng xuất.",
 
   "settings.share.title": "Chia sẻ màn hình",
   "settings.share.allow": "Cho phép chia sẻ màn hình ngay",

@@ -238,6 +238,24 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bar button.keys svg:first-child { color: var(--indigo); }
 .bar button.keys[aria-expanded="true"] { background: rgba(30, 41, 59, .8); border-color: rgba(99, 102, 241, .4); }
 .bar button.keys svg { width: 16px; height: 16px; }
+/* Signed in with the view-only password: watching, not controlling. */
+.view-only-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(210, 153, 34, .35);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.view-only-badge[hidden] { display: none; }
+.view-only-badge svg { width: 14px; height: 14px; }
+body.view-only #stage, body.view-only video { cursor: default; }
+
 /* While disconnected the session group may still show the AI agents button alone. */
 .group.disconnected .session-only { display: none; }
 

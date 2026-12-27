@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Log masuk anda telah tamat tempoh. Log masuk semula.",
   "viewer.login.hostRestarted": "Hos telah dimulakan semula. Log masuk semula.",
   "viewer.login.sessionEnded": "Sesi anda pada hos telah tamat. Log masuk semula.",
+  "viewer.viewOnly.badge": "Lihat sahaja",
+  "viewer.viewOnly.title": "Log masuk untuk melihat sahaja: tetikus, papan kekunci, papan keratan dan fail anda tidak sampai ke hos.",
 
   "viewer.clip.title": "Papan keratan",
   "viewer.clip.auto": "Segerakkan secara automatik",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "other": "Kata laluan mesti mempunyai sekurang-kurangnya {n} aksara." },
   "settings.pw.mismatch": "Kedua-dua kata laluan tidak sepadan.",
   "settings.pw.changed": "Kata laluan ditukar. Semua yang bersambung telah dilog keluar.",
+  "settings.vpw.title": "Kata laluan lihat sahaja",
+  "settings.vpw.set": "Ditetapkan: log masuk untuk melihat sahaja",
+  "settings.vpw.none": "Belum ditetapkan",
+  "settings.vpw.hint": "Pilihan. Log masuk untuk melihat skrin tanpa mengawal: tiada tetikus, papan kekunci, papan keratan atau fail. Menukar atau membuangnya melog keluar sesiapa yang menggunakannya.",
+  "settings.vpw.remove": "Buang",
+  "settings.vpw.changed": "Kata laluan lihat sahaja ditetapkan. Pengguna kata laluan lama telah dilog keluar.",
+  "settings.vpw.removed": "Kata laluan lihat sahaja dibuang. Penggunanya telah dilog keluar.",
 
   "settings.share.title": "Perkongsian Skrin",
   "settings.share.allow": "Benarkan perkongsian skrin sekarang",

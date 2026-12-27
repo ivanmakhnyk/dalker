@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Masuk Anda kedaluwarsa. Masuk lagi.",
   "viewer.login.hostRestarted": "Host dimulai ulang. Masuk lagi.",
   "viewer.login.sessionEnded": "Sesi Anda di host telah berakhir. Masuk lagi.",
+  "viewer.viewOnly.badge": "Hanya lihat",
+  "viewer.viewOnly.title": "Masuk hanya untuk melihat: mouse, keyboard, papan klip, dan file tidak sampai ke host.",
 
   "viewer.clip.title": "Papan klip",
   "viewer.clip.auto": "Sinkronkan otomatis",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "other": "Kata sandi harus minimal {n} karakter." },
   "settings.pw.mismatch": "Kedua kata sandi tidak cocok.",
   "settings.pw.changed": "Kata sandi diubah. Semua yang terhubung telah dikeluarkan.",
+  "settings.vpw.title": "Kata sandi hanya lihat",
+  "settings.vpw.set": "Diatur: masuk hanya untuk melihat",
+  "settings.vpw.none": "Belum diatur",
+  "settings.vpw.hint": "Opsional. Masuk untuk melihat layar tanpa mengendalikan: tanpa mouse, keyboard, papan klip, atau file. Mengubah atau menghapusnya mengeluarkan siapa pun yang memakainya.",
+  "settings.vpw.remove": "Hapus",
+  "settings.vpw.changed": "Kata sandi hanya lihat diatur. Yang memakai kata sandi lama telah dikeluarkan.",
+  "settings.vpw.removed": "Kata sandi hanya lihat dihapus. Yang memakainya telah dikeluarkan.",
 
   "settings.share.title": "Berbagi Layar",
   "settings.share.allow": "Izinkan berbagi layar sekarang",

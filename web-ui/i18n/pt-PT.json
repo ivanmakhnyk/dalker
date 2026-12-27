@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "O seu início de sessão expirou. Inicie sessão novamente.",
   "viewer.login.hostRestarted": "O host reiniciou. Inicie sessão novamente.",
   "viewer.login.sessionEnded": "A sua sessão terminou no host. Inicie sessão novamente.",
+  "viewer.viewOnly.badge": "Só visualização",
+  "viewer.viewOnly.title": "Sessão só para ver: rato, teclado, área de transferência e ficheiros não chegam ao anfitrião.",
 
   "viewer.clip.title": "Área de transferência",
   "viewer.clip.auto": "Sincronizar automaticamente",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "A palavra-passe tem de ter pelo menos {n} caractere.", "many": "A palavra-passe tem de ter pelo menos {n} caracteres.", "other": "A palavra-passe tem de ter pelo menos {n} caracteres." },
   "settings.pw.mismatch": "As duas palavras-passe não coincidem.",
   "settings.pw.changed": "Palavra-passe alterada. Foi terminada a sessão de todos os que estavam ligados.",
+  "settings.vpw.title": "Palavra-passe só de visualização",
+  "settings.vpw.set": "Definida: inicia sessão só para ver",
+  "settings.vpw.none": "Não definida",
+  "settings.vpw.hint": "Opcional. Inicia sessão para ver o ecrã sem o controlar: sem rato, teclado, área de transferência ou ficheiros. Alterá-la ou removê-la termina a sessão de quem a usou.",
+  "settings.vpw.remove": "Remover",
+  "settings.vpw.changed": "Palavra-passe só de visualização definida. Quem usava a antiga terminou a sessão.",
+  "settings.vpw.removed": "Palavra-passe só de visualização removida. Quem a usava terminou a sessão.",
 
   "settings.share.title": "Partilha de ecrã",
   "settings.share.allow": "Permitir partilha de ecrã agora",

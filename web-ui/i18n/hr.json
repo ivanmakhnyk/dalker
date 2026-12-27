@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Vaša prijava je istekla. Prijavite se ponovno.",
   "viewer.login.hostRestarted": "Domaćin se ponovno pokrenuo. Prijavite se ponovno.",
   "viewer.login.sessionEnded": "Vaša sesija na domaćinu je završila. Prijavite se ponovno.",
+  "viewer.viewOnly.badge": "Samo gledanje",
+  "viewer.viewOnly.title": "Prijavljeni ste samo za gledanje: miš, tipkovnica, međuspremnik i datoteke ne stižu do domaćina.",
 
   "viewer.clip.title": "Međuspremnik",
   "viewer.clip.auto": "Automatski sinkroniziraj",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Lozinka mora imati najmanje {n} znak.", "few": "Lozinka mora imati najmanje {n} znaka.", "other": "Lozinka mora imati najmanje {n} znakova." },
   "settings.pw.mismatch": "Dvije lozinke se ne podudaraju.",
   "settings.pw.changed": "Lozinka promijenjena. Svi koji su bili povezani odjavljeni su.",
+  "settings.vpw.title": "Lozinka samo za gledanje",
+  "settings.vpw.set": "Postavljena: prijava samo za gledanje",
+  "settings.vpw.none": "Nije postavljena",
+  "settings.vpw.hint": "Neobavezno. Prijavljuje za gledanje zaslona bez upravljanja: bez miša, tipkovnice, međuspremnika i datoteka. Promjena ili uklanjanje odjavljuje sve koji su je koristili.",
+  "settings.vpw.remove": "Ukloni",
+  "settings.vpw.changed": "Lozinka samo za gledanje postavljena. Tko je koristio staru, odjavljen je.",
+  "settings.vpw.removed": "Lozinka samo za gledanje uklonjena. Tko ju je koristio, odjavljen je.",
 
   "settings.share.title": "Dijeljenje zaslona",
   "settings.share.allow": "Dopusti dijeljenje zaslona sada",

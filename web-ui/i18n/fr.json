@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Votre connexion a expiré. Reconnectez-vous.",
   "viewer.login.hostRestarted": "L’hôte a redémarré. Reconnectez-vous.",
   "viewer.login.sessionEnded": "Votre session a pris fin sur l’hôte. Reconnectez-vous.",
+  "viewer.viewOnly.badge": "Lecture seule",
+  "viewer.viewOnly.title": "Connecté pour regarder : souris, clavier, presse-papiers et fichiers n'atteignent pas l'hôte.",
 
   "viewer.clip.title": "Presse-papiers",
   "viewer.clip.auto": "Synchroniser automatiquement",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Le mot de passe doit comporter au moins {n} caractère.", "many": "Le mot de passe doit comporter au moins {n} caractères.", "other": "Le mot de passe doit comporter au moins {n} caractères." },
   "settings.pw.mismatch": "Les deux mots de passe ne correspondent pas.",
   "settings.pw.changed": "Mot de passe changé. Tous ceux qui étaient connectés ont été déconnectés.",
+  "settings.vpw.title": "Mot de passe lecture seule",
+  "settings.vpw.set": "Défini : connexion pour regarder",
+  "settings.vpw.none": "Non défini",
+  "settings.vpw.hint": "Facultatif. Permet de regarder l'écran sans le contrôler : ni souris, ni clavier, ni presse-papiers, ni fichiers. Le changer ou le retirer déconnecte ceux qui l'ont utilisé.",
+  "settings.vpw.remove": "Retirer",
+  "settings.vpw.changed": "Mot de passe lecture seule défini. Ceux qui utilisaient l'ancien sont déconnectés.",
+  "settings.vpw.removed": "Mot de passe lecture seule retiré. Ceux qui l'utilisaient sont déconnectés.",
 
   "settings.share.title": "Partage d’écran",
   "settings.share.allow": "Autoriser le partage d’écran maintenant",

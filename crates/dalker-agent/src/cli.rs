@@ -107,6 +107,11 @@ pub struct Cli {
     #[arg(long, env = "DALKER_PASSWORD", hide_env_values = true)]
     pub password: Option<String>,
 
+    /// Argon2 PHC hash of an optional second password that signs in to watch only: the
+    /// picture, but no input, clipboard or files (`set-password --view-only` writes it).
+    #[arg(long, env = "DALKER_VIEW_PASSWORD_HASH", hide_env_values = true)]
+    pub view_password_hash: Option<String>,
+
     /// `Secure` attribute of the login cookie: `auto` (only for requests a reverse proxy marks
     /// `X-Forwarded-Proto: https`), `on` or `off`. Set it in the config file for a TLS proxy.
     #[arg(long, env = "DALKER_COOKIE_SECURE", default_value = "auto", value_parser = parse_cookie_secure)]
@@ -211,6 +216,12 @@ pub enum Command {
     /// The password is read from stdin, or from the argument if given.
     SetPassword {
         password: Option<String>,
+        /// Set the view-only password instead: it signs in to watch, without control.
+        #[arg(long, conflicts_with = "remove_view_only")]
+        view_only: bool,
+        /// Remove the view-only password (signs out everyone who used it).
+        #[arg(long)]
+        remove_view_only: bool,
         /// Config file to update (default: the system-wide location).
         #[arg(long)]
         config: Option<std::path::PathBuf>,

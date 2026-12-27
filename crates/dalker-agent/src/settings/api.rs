@@ -12,6 +12,7 @@
 //! | `GET /api/settings/diagnostics` | | host only: shareable diagnostics text |
 //! | `POST /api/settings/web` | `{enabled?, port?}` | host only |
 //! | `POST /api/settings/password` | `{password, repeat}` | host only |
+//! | `POST /api/settings/view-password` | `{password, repeat}` or `{remove: true}` | host only: the view-only password |
 //! | `POST /api/settings/mcp` | `{enabled?, port?, remote?}` | host only |
 //! | `POST /api/settings/stream` | `{custom?, fps?, bitrate_kbps?, max_width?}` | host only: stream limits; `custom: false` goes back to the defaults |
 //! | `POST /api/settings/tokens` | `{name, remote, clipboard}` | → `{token, state}` |
@@ -123,6 +124,7 @@ impl Api {
             .route("/api/settings/diagnostics", get(get_diagnostics))
             .route("/api/settings/web", post(set_web))
             .route("/api/settings/password", post(set_password))
+            .route("/api/settings/view-password", post(set_view_password))
             .route("/api/settings/mcp", post(set_mcp))
             .route("/api/settings/stream", post(set_stream))
             .route("/api/settings/stun", post(set_stun))
@@ -160,6 +162,12 @@ impl Api {
 
     fn path(&self) -> String {
         self.store.lock().unwrap().path().display().to_string()
+    }
+
+    /// Whether `password` is the one the file keeps the hash of under `key`.
+    fn password_in_file(&self, key: &str, password: &str) -> bool {
+        let text = self.store.lock().unwrap().read().unwrap_or_default();
+        super::password_matches(&text, key, password)
     }
 }
 
@@ -274,6 +282,7 @@ pub fn state_json(api: &Api, saved: &Saved) -> Value {
             "port": saved.bind.port(),
             "status": status(saved.web, live.web),
             "password_set": saved.password_set,
+            "view_password_set": saved.view_password_set,
             "loopback": saved.bind.ip().is_loopback(),
             "urls": reach(saved.bind, &addrs, "/", saved.tls),
         },
@@ -617,6 +626,39 @@ async fn set_stun(State(api): ApiState, headers: HeaderMap, Json(body): Json<Val
     .await
 }
 
+/// The view-only password: signs in to watch, without control. Setting, changing or removing
+/// it signs out those who used it.
+async fn set_view_password(
+    State(api): ApiState,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    guarded(api, headers, true, move |api| {
+        let key = super::KEY_VIEW_PASSWORD_HASH.to_owned();
+        if body["remove"].as_bool() == Some(true) {
+            let saved = saved_or_500(api.edit(&[], &[key]))?;
+            tracing::info!("view-only password removed in the settings");
+            return Ok(json!({ "state": state_json(api, &saved) }));
+        }
+        let new = body["password"].as_str().unwrap_or_default();
+        let repeat = body["repeat"].as_str().unwrap_or_default();
+        super::check_new_password(new, repeat, MIN_PASSWORD_LEN).map_err(bad)?;
+        if api.password_in_file(super::KEY_PASSWORD_HASH, new) {
+            return Err(bad(super::SAME_PASSWORDS));
+        }
+        let hash = dalker_web::hash_password(new).map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("The password could not be hashed: {e:#}"),
+            )
+        })?;
+        let saved = saved_or_500(api.edit(&[(key, hash)], &[]))?;
+        tracing::info!("view-only password changed in the settings");
+        Ok(json!({ "state": state_json(api, &saved) }))
+    })
+    .await
+}
+
 async fn set_password(
     State(api): ApiState,
     headers: HeaderMap,
@@ -626,6 +668,9 @@ async fn set_password(
         let new = body["password"].as_str().unwrap_or_default();
         let repeat = body["repeat"].as_str().unwrap_or_default();
         super::check_new_password(new, repeat, MIN_PASSWORD_LEN).map_err(bad)?;
+        if api.password_in_file(super::KEY_VIEW_PASSWORD_HASH, new) {
+            return Err(bad(super::SAME_PASSWORDS));
+        }
         let hash = dalker_web::hash_password(new).map_err(|e| {
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -778,6 +823,66 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    #[tokio::test]
+    async fn view_only_password() {
+        let path = temp("view-password");
+        let app = app(&path, Access::Host);
+        let (_, v) = call(&app, "GET", "/api/settings", Value::Null).await;
+        assert_eq!(v["web"]["view_password_set"], false);
+        let set = |password: &str| json!({"password": password, "repeat": password});
+        let (s, _) = call(&app, "POST", "/api/settings/password", set("full-access")).await;
+        assert_eq!(s, StatusCode::OK);
+        let (s, v) = call(
+            &app,
+            "POST",
+            "/api/settings/view-password",
+            set("full-access"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        assert!(v["error"].as_str().unwrap().contains("differ"));
+        let (s, v) = call(
+            &app,
+            "POST",
+            "/api/settings/view-password",
+            set("just-watch"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["state"]["web"]["view_password_set"], true);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(super::super::password_matches(
+            &text,
+            super::super::KEY_VIEW_PASSWORD_HASH,
+            "just-watch"
+        ));
+        // Nor the other way round.
+        let (s, _) = call(&app, "POST", "/api/settings/password", set("just-watch")).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST);
+        let (s, v) = call(
+            &app,
+            "POST",
+            "/api/settings/view-password",
+            json!({"remove": true}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["state"]["web"]["view_password_set"], false);
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("DALKER_VIEW_PASSWORD_HASH"));
+        // Host only.
+        let web = super::tests::app(&path, Access::Tokens);
+        let (s, _) = call(
+            &web,
+            "POST",
+            "/api/settings/view-password",
+            set("just-watch"),
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

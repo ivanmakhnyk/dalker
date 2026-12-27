@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Kirjautumisesi vanheni. Kirjaudu uudelleen.",
   "viewer.login.hostRestarted": "Isäntä käynnistyi uudelleen. Kirjaudu uudelleen.",
   "viewer.login.sessionEnded": "Istuntosi päättyi isännällä. Kirjaudu uudelleen.",
+  "viewer.viewOnly.badge": "Vain katselu",
+  "viewer.viewOnly.title": "Kirjauduttu vain katselemaan: hiiri, näppäimistö, leikepöytä ja tiedostot eivät välity isäntäkoneelle.",
 
   "viewer.clip.title": "Leikepöytä",
   "viewer.clip.auto": "Synkronoi automaattisesti",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Salasanassa on oltava vähintään {n} merkki.", "other": "Salasanassa on oltava vähintään {n} merkkiä." },
   "settings.pw.mismatch": "Salasanat eivät täsmää.",
   "settings.pw.changed": "Salasana vaihdettu. Kaikki yhdistetyt kirjattiin ulos.",
+  "settings.vpw.title": "Vain katselun salasana",
+  "settings.vpw.set": "Asetettu: kirjautuu vain katselemaan",
+  "settings.vpw.none": "Ei asetettu",
+  "settings.vpw.hint": "Valinnainen. Kirjautuu katsomaan näyttöä ilman ohjausta: ei hiirtä, näppäimistöä, leikepöytää eikä tiedostoja. Sen vaihtaminen tai poistaminen kirjaa ulos kaikki, jotka käyttivät sitä.",
+  "settings.vpw.remove": "Poista",
+  "settings.vpw.changed": "Vain katselun salasana asetettu. Vanhan käyttäjät kirjattiin ulos.",
+  "settings.vpw.removed": "Vain katselun salasana poistettu. Sen käyttäjät kirjattiin ulos.",
 
   "settings.share.title": "Näytön jakaminen",
   "settings.share.allow": "Salli näytön jakaminen nyt",

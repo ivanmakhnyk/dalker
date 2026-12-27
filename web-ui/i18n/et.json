@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Teie sisselogimine aegus. Logige uuesti sisse.",
   "viewer.login.hostRestarted": "Host taaskäivitus. Logige uuesti sisse.",
   "viewer.login.sessionEnded": "Teie seanss hostis lõppes. Logige uuesti sisse.",
+  "viewer.viewOnly.badge": "Ainult vaatamine",
+  "viewer.viewOnly.title": "Sisse logitud ainult vaatama: hiir, klaviatuur, lõikelaud ja failid hostini ei jõua.",
 
   "viewer.clip.title": "Lõikelaud",
   "viewer.clip.auto": "Sünkrooni automaatselt",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Paroolis peab olema vähemalt {n} märk.", "other": "Paroolis peab olema vähemalt {n} märki." },
   "settings.pw.mismatch": "Paroolid ei ühti.",
   "settings.pw.changed": "Parool muudetud. Kõik, kes olid ühendatud, logiti välja.",
+  "settings.vpw.title": "Ainult vaatamise parool",
+  "settings.vpw.set": "Määratud: logib sisse ainult vaatama",
+  "settings.vpw.none": "Määramata",
+  "settings.vpw.hint": "Valikuline. Logib sisse ekraani vaatama ilma juhtimiseta: hiir, klaviatuur, lõikelaud ja failid ei tööta. Muutmine või eemaldamine logib välja kõik, kes seda kasutasid.",
+  "settings.vpw.remove": "Eemalda",
+  "settings.vpw.changed": "Ainult vaatamise parool määratud. Vana kasutajad logiti välja.",
+  "settings.vpw.removed": "Ainult vaatamise parool eemaldatud. Selle kasutajad logiti välja.",
 
   "settings.share.title": "Ekraani jagamine",
   "settings.share.allow": "Luba ekraani jagamine kohe",

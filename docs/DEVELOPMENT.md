@@ -39,6 +39,10 @@ DALKER_TLS_REDIRECT=off
 
 # Login. Store only a hash: `dalkerd set-password` writes it for you.
 DALKER_PASSWORD_HASH=$argon2id$v=19$m=19456,t=2,p=1$...
+# Optional second password that signs in to watch only: the picture, but no input, clipboard,
+# files or monitor choice. `dalkerd set-password --view-only` writes it, `--remove-view-only`
+# removes it (or use Dalker Settings). Changing it signs out whoever used it.
+#DALKER_VIEW_PASSWORD_HASH=$argon2id$v=19$m=19456,t=2,p=1$...
 
 # Pin all WebRTC traffic to ONE UDP port (open/forward just this port in your firewall/NAT).
 # New Linux installs set 8443; Windows and macOS use random ports unless this is set.

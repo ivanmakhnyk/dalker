@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Dit login er udløbet. Log ind igen.",
   "viewer.login.hostRestarted": "Værten genstartede. Log ind igen.",
   "viewer.login.sessionEnded": "Din session sluttede på værten. Log ind igen.",
+  "viewer.viewOnly.badge": "Kun visning",
+  "viewer.viewOnly.title": "Logget ind for at se med: mus, tastatur, udklipsholder og filer når ikke værten.",
 
   "viewer.clip.title": "Udklipsholder",
   "viewer.clip.auto": "Synkroniser automatisk",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Adgangskoden skal have mindst {n} tegn.", "other": "Adgangskoden skal have mindst {n} tegn." },
   "settings.pw.mismatch": "De to adgangskoder er ikke ens.",
   "settings.pw.changed": "Adgangskoden er ændret. Alle, der var forbundet, er logget ud.",
+  "settings.vpw.title": "Adgangskode kun til visning",
+  "settings.vpw.set": "Angivet: logger ind for at se med",
+  "settings.vpw.none": "Ikke angivet",
+  "settings.vpw.hint": "Valgfri. Logger ind for at se skærmen uden at styre: ingen mus, tastatur, udklipsholder eller filer. At ændre eller fjerne den logger alle ud, der brugte den.",
+  "settings.vpw.remove": "Fjern",
+  "settings.vpw.changed": "Adgangskode kun til visning angivet. De, der brugte den gamle, er logget ud.",
+  "settings.vpw.removed": "Adgangskode kun til visning fjernet. De, der brugte den, er logget ud.",
 
   "settings.share.title": "Skærmdeling",
   "settings.share.allow": "Tillad skærmdeling nu",

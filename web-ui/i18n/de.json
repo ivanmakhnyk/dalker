@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Ihre Anmeldung ist abgelaufen. Melden Sie sich erneut an.",
   "viewer.login.hostRestarted": "Der Host wurde neu gestartet. Melden Sie sich erneut an.",
   "viewer.login.sessionEnded": "Ihre Sitzung wurde am Host beendet. Melden Sie sich erneut an.",
+  "viewer.viewOnly.badge": "Nur zusehen",
+  "viewer.viewOnly.title": "Zum Zusehen angemeldet: Maus, Tastatur, Zwischenablage und Dateien erreichen den Host nicht.",
 
   "viewer.clip.title": "Zwischenablage",
   "viewer.clip.auto": "Automatisch synchronisieren",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Das Passwort muss mindestens {n} Zeichen haben.", "other": "Das Passwort muss mindestens {n} Zeichen haben." },
   "settings.pw.mismatch": "Die beiden Passwörter stimmen nicht überein.",
   "settings.pw.changed": "Passwort geändert. Alle, die verbunden waren, sind abgemeldet.",
+  "settings.vpw.title": "Passwort nur zum Zusehen",
+  "settings.vpw.set": "Gesetzt: Anmeldung nur zum Zusehen",
+  "settings.vpw.none": "Nicht gesetzt",
+  "settings.vpw.hint": "Optional. Meldet zum Zusehen ohne Steuerung an: keine Maus, Tastatur, Zwischenablage oder Dateien. Ändern oder Entfernen meldet alle ab, die es benutzt haben.",
+  "settings.vpw.remove": "Entfernen",
+  "settings.vpw.changed": "Passwort nur zum Zusehen gesetzt. Wer das alte benutzt hat, ist abgemeldet.",
+  "settings.vpw.removed": "Passwort nur zum Zusehen entfernt. Wer es benutzt hat, ist abgemeldet.",
 
   "settings.share.title": "Bildschirmfreigabe",
   "settings.share.allow": "Bildschirmfreigabe jetzt erlauben",

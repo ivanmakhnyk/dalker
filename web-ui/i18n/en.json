@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Your sign-in expired. Sign in again.",
   "viewer.login.hostRestarted": "The host restarted. Sign in again.",
   "viewer.login.sessionEnded": "Your session ended on the host. Sign in again.",
+  "viewer.viewOnly.badge": "View only",
+  "viewer.viewOnly.title": "Signed in to watch: your mouse, keyboard, clipboard and files don't reach the host.",
 
   "viewer.clip.title": "Clipboard",
   "viewer.clip.auto": "Sync automatically",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "The password must have at least {n} character.", "other": "The password must have at least {n} characters." },
   "settings.pw.mismatch": "The two passwords do not match.",
   "settings.pw.changed": "Password changed. Everyone who was connected is signed out.",
+  "settings.vpw.title": "View-only Password",
+  "settings.vpw.set": "Set: signs in to watch",
+  "settings.vpw.none": "Not set",
+  "settings.vpw.hint": "Optional. Signs in to watch the screen without control: no mouse, keyboard, clipboard or files. Changing or removing it signs out whoever used it.",
+  "settings.vpw.remove": "Remove",
+  "settings.vpw.changed": "View-only password set. Whoever used the old one is signed out.",
+  "settings.vpw.removed": "View-only password removed. Whoever used it is signed out.",
 
   "settings.share.title": "Screen Sharing",
   "settings.share.allow": "Allow screen sharing now",

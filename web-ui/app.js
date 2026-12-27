@@ -221,7 +221,8 @@ $("btn-monitor").addEventListener("click", () => { togglePopover("pop-monitor");
 
 function renderMonitors() {
   const monitors = Array.isArray(info.monitors) ? info.monitors : [];
-  $("btn-monitor").hidden = monitors.length < 2;
+  // The monitor is everyone's: someone signed in to watch can't change it.
+  $("btn-monitor").hidden = monitors.length < 2 || viewOnly();
   if (monitors.length < 2 && !$("pop-monitor").hidden) closePopover("pop-monitor");
   const list = $("monitor-list");
   list.replaceChildren();
@@ -377,6 +378,21 @@ function clampToolbar() {
 }
 window.addEventListener("resize", clampToolbar);
 document.addEventListener("fullscreenchange", () => requestAnimationFrame(clampToolbar));
+
+// ---------------------------------------------------------------- view only
+//
+// The host can set a second, view-only password. Signed in with it, the viewer watches: the
+// host ignores its input, clipboard and files, so the controls for them are hidden.
+
+function viewOnly() { return !!(info && info.view_only); }
+
+function renderViewOnly() {
+  const on = viewOnly();
+  document.body.classList.toggle("view-only", on);
+  $("view-only").hidden = !on;
+  for (const id of ["btn-clip", "btn-keys", "btn-kbd"]) $(id).hidden = on;
+  if (on) $("btn-ai").hidden = true;
+}
 
 // ---------------------------------------------------------------- auth
 
@@ -841,6 +857,8 @@ if (video.requestVideoFrameCallback) {
 const POINTER_TYPES = new Set(["mouse_move", "mouse_button", "wheel"]);
 function send(msg) {
   if (!dc || dc.readyState !== "open") return;
+  // Signed in to watch: only this viewer's own stream settings go to the host.
+  if (viewOnly() && msg.type !== "settings") return;
   if (POINTER_TYPES.has(msg.type)) {
     if (msg.generation === undefined) msg = { ...msg, generation: shownGeneration() };
     if (msg.generation === null) return; // no picture to point at yet
@@ -1937,7 +1955,7 @@ function fmtTime(s) {
 }
 
 function openFilesChannel() {
-  if (!info.files) return;
+  if (!info.files || viewOnly()) return;
   fdc = pc.createDataChannel("files", { ordered: true });
   fdc.binaryType = "arraybuffer";
   fdc.bufferedAmountLowThreshold = BUF_HIGH / 2;
@@ -2383,9 +2401,10 @@ async function start() {
   renderKeysMenu();
   renderMonitors();
   $("set-version").textContent = info.version ? `v${info.version}` : "";
-  $("btn-files").hidden = !info.files;
+  renderViewOnly();
+  $("btn-files").hidden = !info.files || viewOnly();
   renderSettings();
-  watchMcp();
+  if (!viewOnly()) watchMcp();
   document.title = info.hostname ? `${info.hostname} — Dalker` : "Dalker";
   await connect();
 }

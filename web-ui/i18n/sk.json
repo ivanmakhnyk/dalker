@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Vaše prihlásenie vypršalo. Prihláste sa znova.",
   "viewer.login.hostRestarted": "Hostiteľ sa reštartoval. Prihláste sa znova.",
   "viewer.login.sessionEnded": "Vaša relácia na hostiteľovi skončila. Prihláste sa znova.",
+  "viewer.viewOnly.badge": "Len sledovanie",
+  "viewer.viewOnly.title": "Prihlásené len na sledovanie: myš, klávesnica, schránka a súbory sa k hostiteľovi nedostanú.",
 
   "viewer.clip.title": "Schránka",
   "viewer.clip.auto": "Synchronizovať automaticky",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Heslo musí mať aspoň {n} znak.", "few": "Heslo musí mať aspoň {n} znaky.", "many": "Heslo musí mať aspoň {n} znaku.", "other": "Heslo musí mať aspoň {n} znakov." },
   "settings.pw.mismatch": "Heslá sa nezhodujú.",
   "settings.pw.changed": "Heslo zmenené. Všetci, ktorí boli pripojení, boli odhlásení.",
+  "settings.vpw.title": "Heslo len na sledovanie",
+  "settings.vpw.set": "Nastavené: prihlásenie len na sledovanie",
+  "settings.vpw.none": "Nenastavené",
+  "settings.vpw.hint": "Voliteľné. Prihlási na sledovanie obrazovky bez ovládania: bez myši, klávesnice, schránky a súborov. Zmena alebo odstránenie odhlási každého, kto ho použil.",
+  "settings.vpw.remove": "Odstrániť",
+  "settings.vpw.changed": "Heslo len na sledovanie je nastavené. Kto používal staré, bol odhlásený.",
+  "settings.vpw.removed": "Heslo len na sledovanie je odstránené. Kto ho používal, bol odhlásený.",
 
   "settings.share.title": "Zdieľanie obrazovky",
   "settings.share.allow": "Povoliť zdieľanie obrazovky teraz",

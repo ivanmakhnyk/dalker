@@ -132,6 +132,48 @@
         </div>
       </div>
 
+      <div class="col" id="vpw-box">
+        <div class="field-head">
+          <span class="label" data-i18n="settings.vpw.title">View-only Password</span>
+          <span class="badge" id="vpw-badge"></span>
+        </div>
+        <div class="pw-grid">
+            <div>
+              <label class="label-sm" for="vpw-new" data-i18n="settings.pw.new">New password</label>
+              <div class="input-wrap">
+                <input id="vpw-new" type="password" class="input mono pad-eye" placeholder="••••••••••••" autocomplete="new-password">
+                <button class="eye" type="button" data-for="vpw-new" aria-label="Show password" title="Show password" data-i18n-aria-label="settings.pw.show" data-i18n-title="settings.pw.show">
+                  <svg class="open" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="closed" viewBox="0 0 24 24"><path d="M9.9 4.2A10.8 10.8 0 0 1 12 4c6.4 0 10 8 10 8a18 18 0 0 1-3.2 4.3M6.6 6.6A17.6 17.6 0 0 0 2 12s3.6 8 10 8a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/></svg>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="label-sm" for="vpw-repeat" data-i18n="settings.pw.repeat">Repeat password</label>
+              <div class="input-wrap">
+                <input id="vpw-repeat" type="password" class="input mono pad-eye" placeholder="••••••••••••" autocomplete="new-password">
+                <button class="eye" type="button" data-for="vpw-repeat" aria-label="Show password" title="Show password" data-i18n-aria-label="settings.pw.show" data-i18n-title="settings.pw.show">
+                  <svg class="open" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <svg class="closed" viewBox="0 0 24 24"><path d="M9.9 4.2A10.8 10.8 0 0 1 12 4c6.4 0 10 8 10 8a18 18 0 0 1-3.2 4.3M6.6 6.6A17.6 17.6 0 0 0 2 12s3.6 8 10 8a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20"/></svg>
+                </button>
+              </div>
+            </div>
+        </div>
+        <p class="field-error" id="vpw-error"></p>
+        <div class="row-end">
+          <p class="hint with-icon">
+            <svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span data-i18n="settings.vpw.hint">Optional. Signs in to watch the screen without control: no mouse, keyboard, clipboard or files. Changing or removing it signs out whoever used it.</span>
+          </p>
+          <button class="btn-ghost" id="vpw-remove" hidden>
+            <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg><span data-i18n="settings.vpw.remove">Remove</span>
+          </button>
+          <button class="btn-primary" id="vpw-apply" disabled>
+            <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="settings.apply">Apply</span>
+          </button>
+        </div>
+      </div>
+
       <div class="col" id="web-address">
         <div class="field-head"><span class="label" data-i18n="settings.web.address">Address for browsers</span></div>
         <div class="endpoint">

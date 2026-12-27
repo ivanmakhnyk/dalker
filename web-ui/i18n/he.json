@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "תוקף הכניסה פג. יש להיכנס שוב.",
   "viewer.login.hostRestarted": "המארח הופעל מחדש. יש להיכנס שוב.",
   "viewer.login.sessionEnded": "ההפעלה הסתיימה במארח. יש להיכנס שוב.",
+  "viewer.viewOnly.badge": "צפייה בלבד",
+  "viewer.viewOnly.title": "נכנסת לצפייה בלבד: העכבר, המקלדת, הלוח והקבצים לא מגיעים למארח.",
 
   "viewer.clip.title": "לוח העריכה",
   "viewer.clip.auto": "סנכרון אוטומטי",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "הסיסמה חייבת לכלול לפחות תו אחד ({n}).", "two": "הסיסמה חייבת לכלול לפחות {n} תווים.", "other": "הסיסמה חייבת לכלול לפחות {n} תווים." },
   "settings.pw.mismatch": "שתי הסיסמאות אינן תואמות.",
   "settings.pw.changed": "הסיסמה שונתה. כל מי שהיה מחובר נותק.",
+  "settings.vpw.title": "סיסמת צפייה בלבד",
+  "settings.vpw.set": "מוגדרת: כניסה לצפייה בלבד",
+  "settings.vpw.none": "לא מוגדרת",
+  "settings.vpw.hint": "אופציונלית. מאפשרת לצפות במסך בלי לשלוט בו: בלי עכבר, מקלדת, לוח או קבצים. שינוי או הסרה מנתקים את כל מי שהשתמש בה.",
+  "settings.vpw.remove": "הסרה",
+  "settings.vpw.changed": "סיסמת צפייה בלבד הוגדרה. מי שהשתמש בישנה נותק.",
+  "settings.vpw.removed": "סיסמת צפייה בלבד הוסרה. מי שהשתמש בה נותק.",
 
   "settings.share.title": "שיתוף מסך",
   "settings.share.allow": "התרת שיתוף מסך עכשיו",

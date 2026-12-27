@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Påloggingen din er utløpt. Logg på igjen.",
   "viewer.login.hostRestarted": "Verten startet på nytt. Logg på igjen.",
   "viewer.login.sessionEnded": "Økten din ble avsluttet på verten. Logg på igjen.",
+  "viewer.viewOnly.badge": "Bare visning",
+  "viewer.viewOnly.title": "Logget inn for å se på: mus, tastatur, utklippstavle og filer når ikke verten.",
 
   "viewer.clip.title": "Utklippstavle",
   "viewer.clip.auto": "Synkroniser automatisk",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Passordet må ha minst {n} tegn.", "other": "Passordet må ha minst {n} tegn." },
   "settings.pw.mismatch": "De to passordene er ikke like.",
   "settings.pw.changed": "Passordet er endret. Alle som var tilkoblet, er logget ut.",
+  "settings.vpw.title": "Passord bare for visning",
+  "settings.vpw.set": "Angitt: logger inn for å se på",
+  "settings.vpw.none": "Ikke angitt",
+  "settings.vpw.hint": "Valgfritt. Logger inn for å se skjermen uten å styre: ingen mus, tastatur, utklippstavle eller filer. Å endre eller fjerne det logger ut alle som brukte det.",
+  "settings.vpw.remove": "Fjern",
+  "settings.vpw.changed": "Passord bare for visning angitt. De som brukte det gamle, er logget ut.",
+  "settings.vpw.removed": "Passord bare for visning fjernet. De som brukte det, er logget ut.",
 
   "settings.share.title": "Skjermdeling",
   "settings.share.allow": "Tillat skjermdeling nå",

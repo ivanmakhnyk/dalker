@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Jūsu pieteikšanās beidzās. Piesakieties vēlreiz.",
   "viewer.login.hostRestarted": "Resursdators tika restartēts. Piesakieties vēlreiz.",
   "viewer.login.sessionEnded": "Jūsu sesija resursdatorā beidzās. Piesakieties vēlreiz.",
+  "viewer.viewOnly.badge": "Tikai skatīšana",
+  "viewer.viewOnly.title": "Pieteicies tikai skatīšanai: pele, tastatūra, starpliktuve un faili nesasniedz resursdatoru.",
 
   "viewer.clip.title": "Starpliktuve",
   "viewer.clip.auto": "Sinhronizēt automātiski",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "zero": "Parolē jābūt vismaz {n} rakstzīmēm.", "one": "Parolē jābūt vismaz {n} rakstzīmei.", "other": "Parolē jābūt vismaz {n} rakstzīmēm." },
   "settings.pw.mismatch": "Paroles nesakrīt.",
   "settings.pw.changed": "Parole mainīta. Visi, kas bija savienoti, ir izrakstīti.",
+  "settings.vpw.title": "Parole tikai skatīšanai",
+  "settings.vpw.set": "Iestatīta: pieteikšanās tikai skatīšanai",
+  "settings.vpw.none": "Nav iestatīta",
+  "settings.vpw.hint": "Neobligāta. Piesaka ekrāna skatīšanai bez vadības: bez peles, tastatūras, starpliktuves un failiem. Mainot vai noņemot, visi, kas to izmantoja, tiek izrakstīti.",
+  "settings.vpw.remove": "Noņemt",
+  "settings.vpw.changed": "Parole tikai skatīšanai iestatīta. Vecās lietotāji ir izrakstīti.",
+  "settings.vpw.removed": "Parole tikai skatīšanai noņemta. Tās lietotāji ir izrakstīti.",
 
   "settings.share.title": "Ekrāna kopīgošana",
   "settings.share.allow": "Atļaut ekrāna kopīgošanu tagad",

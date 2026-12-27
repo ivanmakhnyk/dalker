@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "サインインの有効期限が切れました。もう一度サインインしてください。",
   "viewer.login.hostRestarted": "ホストが再起動しました。もう一度サインインしてください。",
   "viewer.login.sessionEnded": "ホストでのセッションが終了しました。もう一度サインインしてください。",
+  "viewer.viewOnly.badge": "閲覧のみ",
+  "viewer.viewOnly.title": "閲覧専用でサインインしています。マウス、キーボード、クリップボード、ファイルはホストに届きません。",
 
   "viewer.clip.title": "クリップボード",
   "viewer.clip.auto": "自動で同期",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "other": "パスワードは {n} 文字以上にしてください。" },
   "settings.pw.mismatch": "2 つのパスワードが一致しません。",
   "settings.pw.changed": "パスワードを変更しました。接続していた全員がサインアウトされました。",
+  "settings.vpw.title": "閲覧専用パスワード",
+  "settings.vpw.set": "設定済み: 閲覧のみでサインイン",
+  "settings.vpw.none": "未設定",
+  "settings.vpw.hint": "任意。操作せずに画面を見るだけのサインインです。マウス、キーボード、クリップボード、ファイルは使えません。変更または削除すると、これを使った人はサインアウトされます。",
+  "settings.vpw.remove": "削除",
+  "settings.vpw.changed": "閲覧専用パスワードを設定しました。古いパスワードを使っていた人はサインアウトされました。",
+  "settings.vpw.removed": "閲覧専用パスワードを削除しました。これを使っていた人はサインアウトされました。",
 
   "settings.share.title": "画面共有",
   "settings.share.allow": "今すぐ画面共有を許可",

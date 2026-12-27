@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Logowanie wygasło. Zaloguj się ponownie.",
   "viewer.login.hostRestarted": "Host został uruchomiony ponownie. Zaloguj się ponownie.",
   "viewer.login.sessionEnded": "Twoja sesja na hoście została zakończona. Zaloguj się ponownie.",
+  "viewer.viewOnly.badge": "Tylko podgląd",
+  "viewer.viewOnly.title": "Zalogowano tylko do podglądu: mysz, klawiatura, schowek i pliki nie docierają do hosta.",
 
   "viewer.clip.title": "Schowek",
   "viewer.clip.auto": "Synchronizuj automatycznie",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Hasło musi mieć co najmniej {n} znak.", "few": "Hasło musi mieć co najmniej {n} znaki.", "many": "Hasło musi mieć co najmniej {n} znaków.", "other": "Hasło musi mieć co najmniej {n} znaku." },
   "settings.pw.mismatch": "Hasła nie są zgodne.",
   "settings.pw.changed": "Hasło zmienione. Wszyscy połączeni zostali wylogowani.",
+  "settings.vpw.title": "Hasło tylko do podglądu",
+  "settings.vpw.set": "Ustawione: logowanie tylko do podglądu",
+  "settings.vpw.none": "Nieustawione",
+  "settings.vpw.hint": "Opcjonalne. Pozwala oglądać ekran bez sterowania: bez myszy, klawiatury, schowka i plików. Zmiana lub usunięcie wylogowuje każdego, kto go użył.",
+  "settings.vpw.remove": "Usuń",
+  "settings.vpw.changed": "Ustawiono hasło tylko do podglądu. Kto używał starego, został wylogowany.",
+  "settings.vpw.removed": "Usunięto hasło tylko do podglądu. Kto go używał, został wylogowany.",
 
   "settings.share.title": "Udostępnianie ekranu",
   "settings.share.allow": "Zezwól teraz na udostępnianie ekranu",

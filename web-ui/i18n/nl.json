@@ -93,6 +93,8 @@
   "viewer.login.signInExpired": "Je aanmelding is verlopen. Meld je opnieuw aan.",
   "viewer.login.hostRestarted": "De host is opnieuw opgestart. Meld je opnieuw aan.",
   "viewer.login.sessionEnded": "Je sessie is beëindigd op de host. Meld je opnieuw aan.",
+  "viewer.viewOnly.badge": "Alleen kijken",
+  "viewer.viewOnly.title": "Aangemeld om te kijken: muis, toetsenbord, klembord en bestanden bereiken de host niet.",
 
   "viewer.clip.title": "Klembord",
   "viewer.clip.auto": "Automatisch synchroniseren",
@@ -368,6 +370,13 @@
   "settings.pw.tooShort": { "one": "Het wachtwoord moet minstens {n} teken hebben.", "other": "Het wachtwoord moet minstens {n} tekens hebben." },
   "settings.pw.mismatch": "De twee wachtwoorden komen niet overeen.",
   "settings.pw.changed": "Wachtwoord gewijzigd. Iedereen die verbonden was, is afgemeld.",
+  "settings.vpw.title": "Wachtwoord alleen kijken",
+  "settings.vpw.set": "Ingesteld: aanmelden om te kijken",
+  "settings.vpw.none": "Niet ingesteld",
+  "settings.vpw.hint": "Optioneel. Meldt aan om het scherm te bekijken zonder bediening: geen muis, toetsenbord, klembord of bestanden. Wijzigen of verwijderen meldt iedereen af die het gebruikte.",
+  "settings.vpw.remove": "Verwijderen",
+  "settings.vpw.changed": "Wachtwoord alleen kijken ingesteld. Wie het oude gebruikte, is afgemeld.",
+  "settings.vpw.removed": "Wachtwoord alleen kijken verwijderd. Wie het gebruikte, is afgemeld.",
 
   "settings.share.title": "Scherm delen",
   "settings.share.allow": "Scherm delen nu toestaan",
