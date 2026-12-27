@@ -403,6 +403,14 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    /// Made at run time, so no password sits in the source.
+    fn random_password() -> String {
+        use rand::TryRng as _;
+        let mut bytes = [0u8; 12];
+        rand::rngs::SysRng.try_fill_bytes(&mut bytes).unwrap();
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     struct EchoSignaling;
     impl SignalingHandler for EchoSignaling {
         fn handle_offer(
@@ -432,7 +440,7 @@ mod tests {
         let auth = Authenticator::new(
             Credentials {
                 password_hash: hash_password("pw").unwrap(),
-                view_password_hash: hash_password("watch").unwrap(),
+                view_password_hash: hash_password(&random_password()).unwrap(),
             },
             Duration::from_secs(60),
         )
@@ -447,11 +455,12 @@ mod tests {
 
     #[tokio::test]
     async fn the_view_only_password_watches_but_does_not_control() {
+        let (control, view) = (random_password(), random_password());
         let auth = Arc::new(
             Authenticator::new(
                 Credentials {
-                    password_hash: hash_password("pw").unwrap(),
-                    view_password_hash: hash_password("watch").unwrap(),
+                    password_hash: hash_password(&control).unwrap(),
+                    view_password_hash: hash_password(&view).unwrap(),
                 },
                 Duration::from_secs(60),
             )
@@ -472,9 +481,9 @@ mod tests {
                 (cookie, body_json(r).await)
             }
         };
-        let (full, login) = sign_in("pw").await;
+        let (full, login) = sign_in(&control).await;
         assert_eq!(login["view_only"], false);
-        let (watch, login) = sign_in("watch").await;
+        let (watch, login) = sign_in(&view).await;
         assert_eq!(login["view_only"], true);
 
         for (cookie, view_only) in [(&full, false), (&watch, true)] {

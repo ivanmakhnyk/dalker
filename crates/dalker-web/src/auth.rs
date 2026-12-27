@@ -411,7 +411,7 @@ mod tests {
             a.login(&NEW_PASSWORD).is_none(),
             "login() is for full access"
         );
-        assert!(a.login_with_rights("wrong").is_none());
+        assert!(a.login_with_rights(&random_password()).is_none());
         // Removing it signs out the watchers only.
         let watcher = a.sign_in(&watch).unwrap();
         a.set_view_password_hash("").unwrap();

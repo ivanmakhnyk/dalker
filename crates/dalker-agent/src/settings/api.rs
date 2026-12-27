@@ -901,6 +901,14 @@ mod tests {
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
+    /// Made at run time, so no password sits in the source.
+    fn random_password() -> String {
+        use rand::TryRng as _;
+        let mut bytes = [0u8; 12];
+        rand::rngs::SysRng.try_fill_bytes(&mut bytes).unwrap();
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     fn temp(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("dalker-api-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1013,35 +1021,24 @@ mod tests {
         let app = app(&path, Access::Host);
         let (_, v) = call(&app, "GET", "/api/settings", Value::Null).await;
         assert_eq!(v["web"]["view_password_set"], false);
+        let (control, view) = (random_password(), random_password());
         let set = |password: &str| json!({"password": password, "repeat": password});
-        let (s, _) = call(&app, "POST", "/api/settings/password", set("full-access")).await;
+        let (s, _) = call(&app, "POST", "/api/settings/password", set(&control)).await;
         assert_eq!(s, StatusCode::OK);
-        let (s, v) = call(
-            &app,
-            "POST",
-            "/api/settings/view-password",
-            set("full-access"),
-        )
-        .await;
+        let (s, v) = call(&app, "POST", "/api/settings/view-password", set(&control)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
         assert!(v["error"].as_str().unwrap().contains("differ"));
-        let (s, v) = call(
-            &app,
-            "POST",
-            "/api/settings/view-password",
-            set("just-watch"),
-        )
-        .await;
+        let (s, v) = call(&app, "POST", "/api/settings/view-password", set(&view)).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         assert_eq!(v["state"]["web"]["view_password_set"], true);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(super::super::password_matches(
             &text,
             super::super::KEY_VIEW_PASSWORD_HASH,
-            "just-watch"
+            &view
         ));
         // Nor the other way round.
-        let (s, _) = call(&app, "POST", "/api/settings/password", set("just-watch")).await;
+        let (s, _) = call(&app, "POST", "/api/settings/password", set(&view)).await;
         assert_eq!(s, StatusCode::BAD_REQUEST);
         let (s, v) = call(
             &app,
@@ -1057,13 +1054,7 @@ mod tests {
             .contains("DALKER_VIEW_PASSWORD_HASH"));
         // Host only.
         let web = super::tests::app(&path, Access::Tokens);
-        let (s, _) = call(
-            &web,
-            "POST",
-            "/api/settings/view-password",
-            set("just-watch"),
-        )
-        .await;
+        let (s, _) = call(&web, "POST", "/api/settings/view-password", set(&view)).await;
         assert_eq!(s, StatusCode::FORBIDDEN);
     }
 
