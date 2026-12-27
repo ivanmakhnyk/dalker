@@ -273,9 +273,9 @@ pub fn create_injector() -> Result<Box<dyn InputInjector>, PlatformError> {
 /// Opens the host's clipboard (text), shared with viewers. Call it on the thread that will
 /// use it: on Windows it is tied to that thread.
 ///
-/// Errors when there is none to share: Linux needs GNOME Shell with the Dalker extension, or
-/// KDE Plasma's Klipper (Wayland lets nothing else reach the clipboard); other desktops are
-/// not supported yet.
+/// Errors when there is none to share: Linux on Wayland needs GNOME Shell with the Dalker
+/// extension, or KDE Plasma's Klipper (Wayland lets nothing else reach the clipboard); an X11
+/// session (GNOME on Xorg, the login screen...) uses the X server's own clipboard.
 pub fn create_clipboard(desktop: Desktop) -> Result<Box<dyn Clipboard>, PlatformError> {
     match desktop {
         #[cfg(target_os = "windows")]
@@ -284,8 +284,12 @@ pub fn create_clipboard(desktop: Desktop) -> Result<Box<dyn Clipboard>, Platform
         Desktop::Mac => Ok(Box::new(macos::MacClipboard::new()?)),
         #[cfg(target_os = "linux")]
         Desktop::Gnome => Ok(Box::new(linux::gnome::GnomeClipboard::new()?)),
+        // The agent runs as root there, with the display's authority file: the desktop user's
+        // session bus (Klipper, the GNOME extension) is out of its reach, the X server is not.
         #[cfg(target_os = "linux")]
-        Desktop::PortalWayland | Desktop::X11 | Desktop::None => {
+        Desktop::X11 => Ok(Box::new(linux::X11Clipboard::new()?)),
+        #[cfg(target_os = "linux")]
+        Desktop::PortalWayland | Desktop::None => {
             if linux::kde::klipper_available() {
                 return Ok(Box::new(linux::kde::KlipperClipboard::new()?));
             }

@@ -8,6 +8,7 @@
 //! * Input everywhere: write access to `/dev/uinput` (see the README for the udev rule).
 
 mod capture;
+mod clipboard;
 pub mod files;
 pub mod gnome;
 mod gst;
@@ -18,6 +19,7 @@ pub mod portal;
 pub mod wayland;
 
 pub use capture::{monitors as x11_monitors, X11Capturer};
+pub use clipboard::X11Clipboard;
 pub use input::UinputInjector;
 pub use overlay::BorderOverlay;
 

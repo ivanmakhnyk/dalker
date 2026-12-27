@@ -463,9 +463,11 @@ by hand.
   HTTPS or localhost it is written to the local clipboard at once; on plain HTTP at the next click or
   key on the remote screen (Ctrl+C in the viewer counts).
 - **Hosts:** Windows uses the session's clipboard (also on the sign-in and lock screens). Under GNOME
-  (Wayland or Xorg) the border extension hands the agent the shell's clipboard, and under KDE
-  Plasma on Wayland Klipper does (`org.kde.klipper`, so not when the clipboard applet is turned
-  off). Other Linux desktops have no clipboard sync yet.
+  on Wayland the border extension hands the agent the shell's clipboard, and under KDE Plasma on
+  Wayland Klipper does (`org.kde.klipper`, so not when the clipboard applet is turned off). X11
+  sessions (GNOME on Xorg and any other X11 desktop, where the agent runs as root) use the X
+  server's `CLIPBOARD` selection directly; a copy an app sends in parts (INCR, for big copies)
+  is not synced. Other Wayland desktops have no clipboard sync yet.
 
 The upload button opens the File Transfers panel. Transfers share the picture's WebRTC connection
 (a second DataChannel, `"files"`), so no extra port is opened, and show progress, speed and time
