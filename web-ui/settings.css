@@ -283,6 +283,9 @@ main {
 .banner svg { margin-top: 1px; }
 .banner-amber { background: rgba(245, 158, 11, .1); border-color: rgba(245, 158, 11, .25); color: rgba(253, 230, 138, .9); }
 .banner-amber svg { color: #fbbf24; }
+.update-banner { align-items: center; margin-bottom: 14px; }
+.update-banner p { flex: 1; }
+.update-link { color: #fbbf24; font-weight: 600; white-space: nowrap; }
 .banner-red { background: rgba(244, 63, 94, .1); border-color: rgba(244, 63, 94, .3); color: #fecdd3; }
 .banner-inline { margin: 0; font-size: 12px; }
 .banner-inline.amber { color: var(--amber-hi); }

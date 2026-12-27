@@ -44,6 +44,11 @@ DALKER_PASSWORD_HASH=$argon2id$v=19$m=19456,t=2,p=1$...
 # removes it (or use Dalker Settings). Changing it signs out whoever used it.
 #DALKER_VIEW_PASSWORD_HASH=$argon2id$v=19$m=19456,t=2,p=1$...
 
+# Dalker Settings asks GitHub's releases API once a day whether a newer version is out and
+# shows it with a link (default on; pre-releases only count for a pre-release build). It
+# remembers the last look in update-check.json in the user's state folder.
+#DALKER_UPDATE_CHECK=off
+
 # Pin all WebRTC traffic to ONE UDP port (open/forward just this port in your firewall/NAT).
 # New Linux installs set 8443; Windows and macOS use random ports unless this is set.
 DALKER_UDP_PORT=8443

@@ -32,6 +32,8 @@ pub const KEY_PASSWORD_HASH: &str = "DALKER_PASSWORD_HASH";
 const KEY_PASSWORD: &str = "DALKER_PASSWORD";
 /// The optional second password, which signs in to watch only.
 pub const KEY_VIEW_PASSWORD_HASH: &str = "DALKER_VIEW_PASSWORD_HASH";
+/// `off` stops Dalker Settings from asking GitHub once a day whether a new version is out.
+pub const KEY_UPDATE_CHECK: &str = "DALKER_UPDATE_CHECK";
 /// Why the access password and the view-only one can't be the same.
 pub const SAME_PASSWORDS: &str =
     "The view-only password must differ from the access password (that one would win).";
@@ -113,6 +115,8 @@ pub struct Saved {
     pub password_set: bool,
     /// Whether `DALKER_VIEW_PASSWORD_HASH` is set.
     pub view_password_set: bool,
+    /// `DALKER_UPDATE_CHECK`: look for new versions (default on).
+    pub update_check: bool,
     /// `DALKER_FPS`, `DALKER_BITRATE_KBPS`, `DALKER_MAX_WIDTH` (defaults where missing).
     pub stream: crate::stream::Limits,
     /// Whether the file sets any stream limit (the window's "Custom stream limits" switch).
@@ -176,6 +180,7 @@ impl Saved {
             password_set: get(KEY_PASSWORD_HASH).is_some_and(|v| !v.is_empty())
                 || get(KEY_PASSWORD).is_some_and(|v| !v.is_empty()),
             view_password_set: get(KEY_VIEW_PASSWORD_HASH).is_some_and(|v| !v.trim().is_empty()),
+            update_check: get(KEY_UPDATE_CHECK).and_then(OnOff::parse).unwrap_or(true),
             secrets: pairs
                 .iter()
                 .filter_map(|(k, v)| {

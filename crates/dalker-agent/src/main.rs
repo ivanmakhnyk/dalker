@@ -326,6 +326,21 @@ fn report_served_certificate(bind: std::net::SocketAddr, file: &str) {
     }
 }
 
+/// Folder for this user's own state (the agent's certificate where the config folder isn't
+/// writable, when Dalker Settings last looked for a new version): [`local_data_dir`], else
+/// `$XDG_STATE_HOME/dalker` (`~/.local/state/dalker`).
+fn user_state_dir() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    if let Some(dir) = local_data_dir() {
+        return Some(dir);
+    }
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
+    Some(state.join("dalker"))
+}
+
 /// `dalkerd [options] service`: hand over to the service control manager and keep
 /// `dalkerd [options] --no-tray` running in the console session.
 #[cfg(windows)]

@@ -220,6 +220,9 @@ use **Keys → Ctrl + Alt + Del**, then type the Windows password.
   bitrate (6000 kbit/s by default) every viewer gets, and the width wider screens are scaled down
   to (1920 pixels by default; 0 sends them at full size). Viewers can choose less for their own
   session. Open streams switch to new limits too.
+- **Updates** (on the same tab, **Check for new versions**): on by default. Once a day Dalker
+  Settings asks GitHub whether a newer version is out and, if so, shows it at the top with a
+  link to its page. Nothing is downloaded or installed.
 - **Connections from other networks** (on the same tab, **Use public STUN servers**): on by
   default. See [Can I connect over the internet?](#questions) for what it does and what it
   tells the server operators.

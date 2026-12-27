@@ -112,6 +112,7 @@ function render(s) {
     $("web-port-default").textContent = tr("settings.default", { port: 8742 });
     renderStream(s.stream);
     renderStun(s.stun);
+    renderUpdates();
     renderSharing(s.screen_sharing);
   }
 
@@ -342,6 +343,112 @@ $("stun-enabled").addEventListener("change", async (e) => {
   try {
     applyResult(await api("POST", "/api/settings/stun", { enabled: sw.checked }),
       tr(sw.checked ? "settings.stun.on" : "settings.stun.off"));
+  } catch (err) {
+    sw.checked = !sw.checked;
+    message(err.message, false);
+  } finally {
+    delete sw.dataset.pending;
+    sw.disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------- updates
+//
+// The host's window asks GitHub at most once a day whether a newer release is out, and shows it
+// with a link to its page. Nothing is downloaded. The page does the asking; the window only
+// remembers when it last did and what it found (`/api/settings/update`). DALKER_UPDATE_CHECK=off
+// turns it off.
+
+const RELEASES_API = "https://api.github.com/repos/ivanmakhnyk/dalker/releases?per_page=30";
+const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
+let updateLast = null; // what the last look found: {checked, latest, url}
+let updateFailed = false;
+let updateLooking = false;
+
+// "0.4.0-dev.7" → [[0, 4, 0], ["dev", 7]]; null if it isn't a version.
+function parseVersion(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(String(v || "").trim());
+  if (!m) return null;
+  const pre = m[4] ? m[4].split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : p)) : [];
+  return [[Number(m[1]), Number(m[2]), Number(m[3])], pre];
+}
+
+// Semantic version order: < 0, 0 or > 0. A release comes after its pre-releases.
+function compareVersions(a, b) {
+  const x = parseVersion(a), y = parseVersion(b);
+  if (!x || !y) return 0;
+  for (let i = 0; i < 3; i++) if (x[0][i] !== y[0][i]) return x[0][i] - y[0][i];
+  const [p, q] = [x[1], y[1]];
+  if (!p.length || !q.length) return q.length - p.length;
+  for (let i = 0; i < Math.min(p.length, q.length); i++) {
+    if (p[i] === q[i]) continue;
+    const pn = typeof p[i] === "number", qn = typeof q[i] === "number";
+    if (pn && qn) return p[i] - q[i];
+    if (pn !== qn) return pn ? -1 : 1;
+    return p[i] < q[i] ? -1 : 1;
+  }
+  return p.length - q.length;
+}
+
+// The newest release this host may move to: pre-releases only for a pre-release build.
+function newestRelease(releases, current) {
+  const pre = (parseVersion(current) || [[], []])[1].length > 0;
+  let best = null;
+  for (const r of Array.isArray(releases) ? releases : []) {
+    if (r.draft || (r.prerelease && !pre)) continue;
+    const v = String(r.tag_name || "").replace(/^v/, "");
+    if (!parseVersion(v) || (parseVersion(v)[1].length && !pre)) continue;
+    if (!best || compareVersions(v, best.latest) > 0) best = { latest: v, url: r.html_url };
+  }
+  return best;
+}
+
+async function lookForUpdate() {
+  if (updateLooking || !state || state.access !== "host" || !state.update_check) return;
+  updateLooking = true;
+  try {
+    if (!updateLast) updateLast = (await api("GET", "/api/settings/update")).last;
+    if (updateLast && Date.now() - updateLast.checked * 1000 < UPDATE_EVERY_MS) return;
+    const r = await fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json" },
+      credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const found = newestRelease(await r.json(), state.version) || {};
+    updateLast = (await api("POST", "/api/settings/update", found)).last;
+    updateFailed = false;
+  } catch (_) {
+    updateFailed = true;
+  } finally {
+    updateLooking = false;
+    renderUpdates();
+  }
+}
+
+function renderUpdates() {
+  if (!state || state.access !== "host") { $("update-banner").hidden = true; return; }
+  const on = !!state.update_check;
+  setSwitch("update-enabled", on);
+  const newer = on && updateLast && updateLast.latest && updateLast.url &&
+    compareVersions(updateLast.latest, state.version) > 0;
+  $("update-banner").hidden = !newer;
+  if (newer) {
+    $("update-text").textContent = tr("settings.update.available", { version: updateLast.latest });
+    $("update-link").href = updateLast.url;
+  }
+  $("update-status").textContent = !on ? ""
+    : newer ? tr("settings.update.available", { version: updateLast.latest })
+      : updateFailed ? tr("settings.update.failed")
+        : updateLast ? tr("settings.update.current") : "";
+  if (on && !updateLooking && !updateFailed &&
+      (!updateLast || Date.now() - updateLast.checked * 1000 >= UPDATE_EVERY_MS)) lookForUpdate();
+}
+
+$("update-enabled").addEventListener("change", async (e) => {
+  const sw = e.target;
+  sw.dataset.pending = "1";
+  sw.disabled = true;
+  try {
+    applyResult(await api("POST", "/api/settings/update-check", { enabled: sw.checked }),
+      tr(sw.checked ? "settings.update.on" : "settings.update.off"));
   } catch (err) {
     sw.checked = !sw.checked;
     message(err.message, false);

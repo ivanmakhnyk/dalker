@@ -48,6 +48,12 @@
 
   <main id="main">
     <div class="banner banner-red" id="blocked" hidden></div>
+    <!-- A newer release on GitHub (host only, at most one look a day; see settings.js). -->
+    <div class="banner banner-amber update-banner" id="update-banner" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+      <p id="update-text"></p>
+      <a class="update-link" id="update-link" href="#" rel="noopener noreferrer" data-i18n="settings.update.download">Download</a>
+    </div>
 
     <!-- Web remote access (host only) -->
     <section class="card" id="card-web" hidden>
@@ -259,6 +265,18 @@
             <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><span data-i18n="settings.share.allow">Allow screen sharing now</span>
           </button>
         </div>
+      </div>
+
+      <div class="col" id="update-box">
+        <div class="field-head">
+          <span class="label" data-i18n="settings.update.title">Updates</span>
+        </div>
+        <label class="switch-box switch-inline stream-switch">
+          <span data-i18n="settings.update.enable">Check for new versions</span>
+          <input type="checkbox" id="update-enabled" class="switch">
+        </label>
+        <p class="hint" id="update-hint" data-i18n="settings.update.hint">Once a day Dalker Settings asks GitHub whether a newer version is out. Nothing is downloaded or installed.</p>
+        <p class="hint" id="update-status"></p>
       </div>
     </section>
 

@@ -20,6 +20,9 @@
 //! | `DELETE /api/settings/tokens/{id}` | | |
 //! | `GET /api/settings/tokens/{id}/secret` | | → `{token}` |
 //! | `POST /api/settings/screen-sharing` | | host only: show the portal's "share your screen" dialog now → `{allowed, state}` |
+//! | `POST /api/settings/update-check` | `{enabled}` | host only: look for new versions once a day |
+//! | `GET /api/settings/update` | | host only → `{last}`: what the last look found ([`UpdateCache`]) |
+//! | `POST /api/settings/update` | `{latest?, url?}` | host only: the page found this release on GitHub just now → `{last}` |
 //! | `GET /api/settings/language` | | host only → `{choice, system}` ([`language_json`]) |
 //! | `POST /api/settings/language` | `{language}` | host only: a code or `auto` → `{choice, system}` |
 //!
@@ -78,6 +81,44 @@ pub struct Api {
     blocked: Option<String>,
     /// Told what the file says after every read (the window probes those addresses).
     observe: Option<Observer>,
+    /// When the page last looked for a new version, and what it found (host only).
+    updates: Option<UpdateCache>,
+}
+
+/// Where Dalker Settings keeps what its last look for a new version found, so it asks GitHub
+/// at most once a day. Per user: the page itself does the asking (the browser engine has the
+/// network stack and the certificates), this only remembers.
+pub struct UpdateCache(pub std::path::PathBuf);
+
+/// Releases are only looked for on Dalker's own page.
+const RELEASES_URL: &str = "https://github.com/ivanmakhnyk/dalker/releases/";
+
+impl UpdateCache {
+    fn read(&self) -> Value {
+        std::fs::read_to_string(&self.0)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .filter(|v| v["checked"].is_u64())
+            .unwrap_or(Value::Null)
+    }
+
+    fn write(&self, latest: Option<&str>, url: Option<&str>) -> Result<Value, String> {
+        let value = json!({ "checked": tokens::unix_now(), "latest": latest, "url": url });
+        if let Some(dir) = self.0.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&self.0, value.to_string()).map_err(|e| e.to_string())?;
+        Ok(value)
+    }
+}
+
+/// A release version as GitHub's tags name it (`0.4.0`, `0.4.0-dev.7`), without the `v`.
+fn valid_version(v: &str) -> bool {
+    !v.is_empty()
+        && v.len() <= 64
+        && v.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && v.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
 }
 
 impl Api {
@@ -94,7 +135,14 @@ impl Api {
             live: Box::new(live),
             blocked: None,
             observe: None,
+            updates: None,
         }
+    }
+
+    /// Remembers in this file what the page's looks for a new version found.
+    pub fn with_update_cache(mut self, cache: UpdateCache) -> Self {
+        self.updates = Some(cache);
+        self
     }
 
     /// Calls `f` with what the file says after every read.
@@ -115,6 +163,7 @@ impl Api {
             live: Box::new(Live::default),
             blocked: Some(why),
             observe: None,
+            updates: None,
         }
     }
 
@@ -135,6 +184,8 @@ impl Api {
             )
             .route("/api/settings/tokens/{id}/secret", get(token_secret))
             .route("/api/settings/screen-sharing", post(allow_screen_sharing))
+            .route("/api/settings/update-check", post(set_update_check))
+            .route("/api/settings/update", get(get_update).post(record_update))
             .route(
                 "/api/settings/language",
                 get(get_language).post(set_language),
@@ -323,6 +374,7 @@ pub fn state_json(api: &Api, saved: &Saved) -> Value {
             "servers": saved.stun.servers(),
         },
         "tokens": token_rows,
+        "update_check": saved.update_check,
         "min_password": MIN_PASSWORD_LEN,
         // `null` where nobody at the host is asked to allow screen sharing.
         "screen_sharing": (host && portal_desktop()).then(|| json!({
@@ -609,6 +661,69 @@ async fn set_stream(State(api): ApiState, headers: HeaderMap, Json(body): Json<V
 
 /// Public STUN servers on (`DALKER_STUN` removed, so the defaults apply) or off
 /// (`DALKER_STUN=off`, LAN only). New viewers get the change; open streams keep theirs.
+async fn set_update_check(
+    State(api): ApiState,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    guarded(api, headers, true, move |api| {
+        let on = body["enabled"]
+            .as_bool()
+            .ok_or_else(|| bad("Say whether to look for new versions."))?;
+        let key = super::KEY_UPDATE_CHECK.to_owned();
+        let saved = if on {
+            saved_or_500(api.edit(&[], &[key]))?
+        } else {
+            saved_or_500(api.edit(&[(key, "off".to_owned())], &[]))?
+        };
+        tracing::info!(on, "looking for new versions changed in the settings");
+        Ok(json!({ "state": state_json(api, &saved) }))
+    })
+    .await
+}
+
+async fn get_update(State(api): ApiState, headers: HeaderMap) -> Response {
+    guarded(api, headers, true, |api| {
+        let cache = api
+            .updates
+            .as_ref()
+            .ok_or_else(|| bad("Not available here."))?;
+        Ok(json!({ "last": cache.read() }))
+    })
+    .await
+}
+
+/// The page asked GitHub just now: `latest` is the newest release it may install and `url`
+/// its page, or neither when it found none.
+async fn record_update(
+    State(api): ApiState,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    guarded(api, headers, true, move |api| {
+        let cache = api
+            .updates
+            .as_ref()
+            .ok_or_else(|| bad("Not available here."))?;
+        let latest = body["latest"].as_str();
+        let url = body["url"].as_str();
+        if latest.is_some_and(|v| !valid_version(v)) {
+            return Err(bad("That is not a version number."));
+        }
+        if url.is_some_and(|u| !u.starts_with(RELEASES_URL) || u.len() > 200) {
+            return Err(bad("That is not a page of Dalker's releases."));
+        }
+        let last = cache.write(latest, url).map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Could not remember the check: {e}"),
+            )
+        })?;
+        Ok(json!({ "last": last }))
+    })
+    .await
+}
+
 async fn set_stun(State(api): ApiState, headers: HeaderMap, Json(body): Json<Value>) -> Response {
     guarded(api, headers, true, move |api| {
         let on = body["enabled"]
@@ -823,6 +938,73 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    #[tokio::test]
+    async fn remembers_the_last_look_for_a_new_version() {
+        let path = temp("updates");
+        let cache = path.with_file_name("update-check.json");
+        let app = Api::new(
+            Box::new(super::super::store::FileStore::new(&path)),
+            Access::Host,
+            |h: &HeaderMap| h.get("x-key").is_some_and(|v| v == "k"),
+            Live::default,
+        )
+        .with_update_cache(UpdateCache(cache.clone()))
+        .router();
+        let (_, v) = call(&app, "GET", "/api/settings", Value::Null).await;
+        assert_eq!(v["update_check"], true, "on by default");
+        let (s, v) = call(&app, "GET", "/api/settings/update", Value::Null).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["last"], Value::Null, "never looked");
+        let found = json!({
+            "latest": "0.5.0",
+            "url": "https://github.com/ivanmakhnyk/dalker/releases/tag/v0.5.0",
+        });
+        let (s, v) = call(&app, "POST", "/api/settings/update", found).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(v["last"]["latest"], "0.5.0");
+        assert!(v["last"]["checked"].as_u64().unwrap() > 0);
+        let (_, v) = call(&app, "GET", "/api/settings/update", Value::Null).await;
+        assert_eq!(
+            v["last"]["url"],
+            "https://github.com/ivanmakhnyk/dalker/releases/tag/v0.5.0"
+        );
+        // Nothing newer found: remembered too, so the page waits a day.
+        let (_, v) = call(&app, "POST", "/api/settings/update", json!({})).await;
+        assert_eq!(v["last"]["latest"], Value::Null);
+        for bad in [
+            json!({"latest": "0.5.0", "url": "https://example.com/dalker.exe"}),
+            json!({"latest": "<script>", "url": null}),
+        ] {
+            let (s, _) = call(&app, "POST", "/api/settings/update", bad.clone()).await;
+            assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+        }
+        let (s, v) = call(
+            &app,
+            "POST",
+            "/api/settings/update-check",
+            json!({"enabled": false}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(v["state"]["update_check"], false);
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("DALKER_UPDATE_CHECK=off"));
+        let (_, v) = call(
+            &app,
+            "POST",
+            "/api/settings/update-check",
+            json!({"enabled": true}),
+        )
+        .await;
+        assert_eq!(v["state"]["update_check"], true);
+        // Not from the web client.
+        let web = super::tests::app(&path, Access::Tokens);
+        let (s, _) = call(&web, "GET", "/api/settings/update", Value::Null).await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+        let _ = std::fs::remove_file(&cache);
     }
 
     #[tokio::test]

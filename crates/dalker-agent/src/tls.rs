@@ -115,14 +115,7 @@ fn names() -> Vec<String> {
 
 /// The agent's own data folder, for a certificate when the config folder isn't writable.
 fn user_dir() -> Option<PathBuf> {
-    if let Some(dir) = crate::local_data_dir() {
-        return Some(dir.join("tls"));
-    }
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
-    Some(state.join("dalker").join("tls"))
+    crate::user_state_dir().map(|d| d.join("tls"))
 }
 
 #[cfg(test)]
