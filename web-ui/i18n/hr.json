@@ -13,6 +13,7 @@
   "viewer.grip": "Povucite za pomicanje alatne trake · dvoklik je vraća na mjesto",
   "viewer.btn.status": "Pojedinosti veze",
   "viewer.btn.keys": "Pošalji tipke i prečace domaćinu",
+  "viewer.btn.monitor": "Odaberite koji će se monitor prikazati",
   "viewer.btn.aiTitle": "AI agenti (MCP tokeni)",
   "viewer.btn.ai": "AI agenti",
   "viewer.btn.kbd": "Zaslonska tipkovnica",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Postavke streama primjenjuju se kad ste povezani.",
   "viewer.set.reset": "Vrati zadano",
   "viewer.set.done": "Gotovo",
+
+  "viewer.monitor.title": "Prikaži monitor",
+  "viewer.monitor.primary": "glavni",
+  "viewer.monitor.all": "Svi monitori",
+  "viewer.monitor.note": "Svi koji gledaju ovo računalo vide monitor koji odaberete.",
+  "viewer.monitor.failed": "Monitor nije moguće promijeniti: {error}",
 
   "viewer.keys.title": "Pošalji kombinacije tipki",
   "viewer.keys.cadTitle": "Pošalji Ctrl+Alt+Del domaćinu (prijava i zaključani zaslon sustava Windows)",

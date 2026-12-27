@@ -13,6 +13,7 @@
   "viewer.grip": "Σύρετε για να μετακινήσετε τη γραμμή · διπλό κλικ για να επιστρέψει στη θέση της",
   "viewer.btn.status": "Λεπτομέρειες σύνδεσης",
   "viewer.btn.keys": "Αποστολή πλήκτρων και συντομεύσεων στον κεντρικό υπολογιστή",
+  "viewer.btn.monitor": "Επιλέξτε ποια οθόνη θα εμφανίζεται",
   "viewer.btn.aiTitle": "Πράκτορες ΤΝ (διακριτικά MCP)",
   "viewer.btn.ai": "Πράκτορες ΤΝ",
   "viewer.btn.kbd": "Πληκτρολόγιο οθόνης",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Οι ρυθμίσεις ροής εφαρμόζονται όταν είστε συνδεδεμένοι.",
   "viewer.set.reset": "Επαναφορά προεπιλογών",
   "viewer.set.done": "Τέλος",
+
+  "viewer.monitor.title": "Εμφάνιση οθόνης",
+  "viewer.monitor.primary": "κύρια",
+  "viewer.monitor.all": "Όλες οι οθόνες",
+  "viewer.monitor.note": "Όλοι όσοι βλέπουν αυτόν τον υπολογιστή βλέπουν την οθόνη που επιλέγετε.",
+  "viewer.monitor.failed": "Δεν ήταν δυνατή η αλλαγή οθόνης: {error}",
 
   "viewer.keys.title": "Αποστολή συνδυασμών πλήκτρων",
   "viewer.keys.cadTitle": "Αποστολή Ctrl+Alt+Del στον κεντρικό (σύνδεση και οθόνη κλειδώματος Windows)",

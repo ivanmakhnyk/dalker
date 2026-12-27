@@ -33,6 +33,12 @@ pub trait InputInjector: Send {
     /// so normalized coordinates map onto the same pixels the viewer sees.
     fn set_display(&mut self, display: DisplayInfo);
 
+    /// Which monitor is streamed ([`crate::MonitorInfo::id`]; `None` = the primary one), so
+    /// pointer positions land on it. Backends that only stream one monitor ignore it.
+    fn set_monitor(&mut self, monitor: Option<&str>) {
+        let _ = monitor;
+    }
+
     fn inject(&mut self, event: &InputEvent) -> Result<(), InputError>;
 }
 
@@ -54,6 +60,9 @@ impl<T: InputInjector + ?Sized> InputInjector for Box<T> {
     }
     fn set_display(&mut self, display: DisplayInfo) {
         (**self).set_display(display)
+    }
+    fn set_monitor(&mut self, monitor: Option<&str>) {
+        (**self).set_monitor(monitor)
     }
     fn inject(&mut self, event: &InputEvent) -> Result<(), InputError> {
         (**self).inject(event)

@@ -13,6 +13,7 @@
   "viewer.grip": "Arraste para mover a barra · clique duas vezes para colocá-la de volta",
   "viewer.btn.status": "Detalhes da ligação",
   "viewer.btn.keys": "Enviar teclas e atalhos ao host",
+  "viewer.btn.monitor": "Escolher que monitor mostrar",
   "viewer.btn.aiTitle": "Agentes de IA (tokens MCP)",
   "viewer.btn.ai": "Agentes de IA",
   "viewer.btn.kbd": "Teclado no ecrã",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "As definições de transmissão aplicam-se quando ligado.",
   "viewer.set.reset": "Restaurar padrões",
   "viewer.set.done": "Concluído",
+
+  "viewer.monitor.title": "Mostrar monitor",
+  "viewer.monitor.primary": "principal",
+  "viewer.monitor.all": "Todos os monitores",
+  "viewer.monitor.note": "Todos os que estão a ver este anfitrião veem o monitor que escolher.",
+  "viewer.monitor.failed": "Não foi possível mudar de monitor: {error}",
 
   "viewer.keys.title": "Enviar combinações de teclas",
   "viewer.keys.cadTitle": "Enviar Ctrl+Alt+Del ao host (início de sessão e ecrã de bloqueio do Windows)",

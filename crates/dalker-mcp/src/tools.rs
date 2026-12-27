@@ -120,6 +120,10 @@ pub(crate) struct ScreenshotParams {
     format: Option<ImageFormat>,
     /// Crop to this part of the screen, at native resolution (zoom in on small text).
     region: Option<RegionParam>,
+    /// Show this monitor first: an `id` from `get_host_info`'s `monitors` (`all` = every
+    /// monitor as one picture, where the host offers it), or `primary`.
+    /// Everyone watching the host sees the switch, and mouse tools then act on it.
+    display: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -465,7 +469,8 @@ impl DalkerTools {
 
     #[tool(
         description = "Facts about the host: hostname, OS, capture backend, Dalker version, screen size, whether \
-                          the screen is locked, whether input is available, and this token's scopes."
+                          the screen is locked, whether input is available, this token's scopes, and the monitors \
+                          (`monitors`, with the one shown now in `monitor`)."
     )]
     async fn get_host_info(&self, Extension(parts): Extension<Parts>) -> ToolResult {
         let (who, session) = tri!(self.begin(&parts, Scope::View)?);
@@ -499,7 +504,8 @@ impl DalkerTools {
     #[tool(
         description = "Captures the screen. Returns an image whose longest side is at most max_width (default \
                           1280); mouse tools take pixel coordinates of the last full screenshot. With `region` it \
-                          returns that part of the screen at native resolution instead (PNG), to read small text."
+                          returns that part of the screen at native resolution instead (PNG), to read small text. \
+                          On a host with several monitors, `display` switches to another one first."
     )]
     async fn screenshot(
         &self,
@@ -507,6 +513,11 @@ impl DalkerTools {
         Parameters(p): Parameters<ScreenshotParams>,
     ) -> ToolResult {
         let (who, session) = tri!(self.begin(&parts, Scope::View)?);
+        if p.display.is_some() && p.region.is_some() {
+            return fail(
+                "`display` and `region` can't be combined: switch with a full screenshot first",
+            );
+        }
         let region = p.region.map(|r| Region {
             x: r.x,
             y: r.y,
@@ -517,9 +528,10 @@ impl DalkerTools {
             &who,
             &session,
             "screenshot",
-            &match region {
-                Some(r) => format!("region x={} y={} w={} h={}", r.x, r.y, r.w, r.h),
-                None => "full".into(),
+            &match (region, &p.display) {
+                (Some(r), _) => format!("region x={} y={} w={} h={}", r.x, r.y, r.w, r.h),
+                (None, Some(d)) => format!("full display={d}"),
+                (None, None) => "full".into(),
             },
         );
         let format = p.format.map(|f| match f {
@@ -527,6 +539,14 @@ impl DalkerTools {
             ImageFormat::Png => Format::Png,
         });
         let mut state = session.state.lock().await;
+        if let Some(display) = &p.display {
+            let desktop = session.desktop();
+            let wanted = (display != "primary").then_some(display.as_str());
+            if desktop.current_monitor().as_deref() != wanted {
+                tri!(desktop.select_monitor(wanted));
+                state.require_screenshot();
+            }
+        }
         let max = p.max_width.unwrap_or(screen::DEFAULT_MAX_WIDTH);
         let (shot, text) = tri!(
             state
@@ -577,8 +597,9 @@ impl DalkerTools {
         );
         let mut state = session.state.lock().await;
         tri!(state.take_input());
-        let pt = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
-        tri!(session.input(InputEvent::MouseMove { x: pt.x, y: pt.y }));
+        let (pt, seen) = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
+        let moved = session.aimed_input(InputEvent::MouseMove { x: pt.x, y: pt.y }, seen);
+        tri!(session.finish_aimed(moved, seen).await);
         self.done(
             &session,
             &mut state,
@@ -625,12 +646,13 @@ impl DalkerTools {
         }
         let mut state = session.state.lock().await;
         tri!(state.take_input());
-        let pt = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
+        let (pt, seen) = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
         let button: MouseButton = p.button.into();
+        let send = |ev| session.aimed_input(ev, seen);
         let run = async {
-            session.input(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
+            send(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
             for m in &mods {
-                session.input(InputEvent::Key {
+                send(InputEvent::Key {
                     code: m.clone(),
                     down: true,
                 })?;
@@ -642,14 +664,14 @@ impl DalkerTools {
                 if i > 0 {
                     tokio::time::sleep(ms(60)).await;
                 }
-                session.input(InputEvent::MouseButton {
+                send(InputEvent::MouseButton {
                     button,
                     down: true,
                     x: pt.x,
                     y: pt.y,
                 })?;
                 tokio::time::sleep(ms(20)).await;
-                session.input(InputEvent::MouseButton {
+                send(InputEvent::MouseButton {
                     button,
                     down: false,
                     x: pt.x,
@@ -657,14 +679,14 @@ impl DalkerTools {
                 })?;
             }
             for m in mods.iter().rev() {
-                session.input(InputEvent::Key {
+                send(InputEvent::Key {
                     code: m.clone(),
                     down: false,
                 })?;
             }
             Ok::<_, String>(())
         };
-        tri!(run.await);
+        tri!(session.finish_aimed(run.await, seen).await);
         let what = match count {
             2 => "double-clicked",
             3 => "triple-clicked",
@@ -701,14 +723,15 @@ impl DalkerTools {
         let mut state = session.state.lock().await;
         tri!(state.take_input());
         let desktop = Arc::clone(session.desktop());
-        let a = tri!(state.point(desktop.as_ref(), p.from_x, p.from_y).await);
-        let b = tri!(state.point(desktop.as_ref(), p.to_x, p.to_y).await);
+        let (a, seen) = tri!(state.point(desktop.as_ref(), p.from_x, p.from_y).await);
+        let (b, _) = tri!(state.point(desktop.as_ref(), p.to_x, p.to_y).await);
         let button: MouseButton = p.button.into();
         const STEPS: u32 = 12;
+        let send = |ev| session.aimed_input(ev, seen);
         let run = async {
-            session.input(InputEvent::MouseMove { x: a.x, y: a.y })?;
+            send(InputEvent::MouseMove { x: a.x, y: a.y })?;
             tokio::time::sleep(ms(30)).await;
-            session.input(InputEvent::MouseButton {
+            send(InputEvent::MouseButton {
                 button,
                 down: true,
                 x: a.x,
@@ -717,21 +740,21 @@ impl DalkerTools {
             tokio::time::sleep(ms(60)).await;
             for i in 1..=STEPS {
                 let t = i as f32 / STEPS as f32;
-                session.input(InputEvent::MouseMove {
+                send(InputEvent::MouseMove {
                     x: a.x + (b.x - a.x) * t,
                     y: a.y + (b.y - a.y) * t,
                 })?;
                 tokio::time::sleep(ms(16)).await;
             }
             tokio::time::sleep(ms(60)).await;
-            session.input(InputEvent::MouseButton {
+            send(InputEvent::MouseButton {
                 button,
                 down: false,
                 x: b.x,
                 y: b.y,
             })
         };
-        tri!(run.await);
+        tri!(session.finish_aimed(run.await, seen).await);
         let text = format!(
             "dragged from ({}, {}) to ({}, {})",
             p.from_x, p.from_y, p.to_x, p.to_y
@@ -764,9 +787,17 @@ impl DalkerTools {
         }
         let mut state = session.state.lock().await;
         tri!(state.take_input());
-        let at = match (p.x, p.y) {
-            (Some(x), Some(y)) => Some(tri!(state.point(session.desktop().as_ref(), x, y).await)),
-            (None, None) => None,
+        let (at, seen) = match (p.x, p.y) {
+            (Some(x), Some(y)) => {
+                let (pt, seen) = tri!(state.point(session.desktop().as_ref(), x, y).await);
+                (Some(pt), seen)
+            }
+            (None, None) => {
+                // The wheel turns under the pointer, on the monitor shown now.
+                let seen = session.desktop().monitor_generation();
+                tri!(state.mouse_allowed(session.desktop().as_ref()));
+                (None, seen)
+            }
             _ => return fail("give both x and y, or neither"),
         };
         // 120 per notch, positive = down/right, as a browser WheelEvent (no natural-scroll flip).
@@ -776,18 +807,19 @@ impl DalkerTools {
             Direction::Left => (-120.0, 0.0),
             Direction::Right => (120.0, 0.0),
         };
+        let send = |ev| session.aimed_input(ev, seen);
         let run = async {
             if let Some(pt) = at {
-                session.input(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
+                send(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
                 tokio::time::sleep(ms(20)).await;
             }
             for _ in 0..amount {
-                session.input(InputEvent::Wheel { dx, dy })?;
+                send(InputEvent::Wheel { dx, dy })?;
                 tokio::time::sleep(ms(15)).await;
             }
             Ok::<_, String>(())
         };
-        tri!(run.await);
+        tri!(session.finish_aimed(run.await, seen).await);
         let text = format!("scrolled {:?} {amount} notches", p.direction).to_lowercase();
         self.done(&session, &mut state, text, &p.after).await
     }

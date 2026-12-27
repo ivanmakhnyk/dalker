@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use dalker_core::{keymap, DisplayInfo, InputError, InputEvent, InputInjector, MouseButton};
 use objc2_core_foundation::{CFRetained, CGPoint};
 use objc2_core_graphics::{
-    CGDisplayBounds, CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID,
-    CGEventTapLocation, CGEventType, CGMainDisplayID, CGMouseButton, CGScrollEventUnit,
+    CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
+    CGEventType, CGMouseButton, CGScrollEventUnit,
 };
 
 use super::permissions;
@@ -40,6 +40,8 @@ pub struct CgInjector {
     last_click: Option<LastClick>,
     trusted: bool,
     checked: Instant,
+    /// The streamed display (`None` = the main one).
+    monitor: Option<String>,
 }
 
 // SAFETY: CGEventSource and CGEvent are CF objects that may be used from any thread; the
@@ -63,6 +65,7 @@ impl CgInjector {
             last_click: None,
             trusted,
             checked: Instant::now(),
+            monitor: None,
         })
     }
 
@@ -80,10 +83,11 @@ impl CgInjector {
         }
     }
 
-    /// Normalized viewer coordinates to global display points on the main display.
-    fn to_point(x: f32, y: f32) -> CGPoint {
+    /// Normalized viewer coordinates to global display points on the streamed display (or
+    /// across all of them).
+    fn to_point(&self, x: f32, y: f32) -> CGPoint {
         let p = dalker_core::NormPoint::new(x, y);
-        let b = CGDisplayBounds(CGMainDisplayID());
+        let b = super::displays::streamed_bounds(self.monitor.as_deref());
         CGPoint::new(
             b.origin.x + p.x as f64 * (b.size.width - 1.0).max(0.0),
             b.origin.y + p.y as f64 * (b.size.height - 1.0).max(0.0),
@@ -119,7 +123,7 @@ impl CgInjector {
     }
 
     fn move_to(&mut self, x: f32, y: f32) -> Result<(), InputError> {
-        self.pos = Self::to_point(x, y);
+        self.pos = self.to_point(x, y);
         let (kind, button) = match self.held.first() {
             Some(MouseButton::Left) => (CGEventType::LeftMouseDragged, CGMouseButton::Left),
             Some(MouseButton::Right) => (CGEventType::RightMouseDragged, CGMouseButton::Right),
@@ -255,6 +259,10 @@ impl InputInjector for CgInjector {
     // Points come from the display's bounds at each event, so a resolution change needs
     // nothing here.
     fn set_display(&mut self, _display: DisplayInfo) {}
+
+    fn set_monitor(&mut self, monitor: Option<&str>) {
+        self.monitor = monitor.map(str::to_owned);
+    }
 
     fn inject(&mut self, event: &InputEvent) -> Result<(), InputError> {
         self.check_permission()?;

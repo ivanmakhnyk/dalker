@@ -13,6 +13,7 @@
   "viewer.grip": "יש לגרור כדי להזיז את סרגל הכלים · לחיצה כפולה מחזירה אותו למקומו",
   "viewer.btn.status": "פרטי החיבור",
   "viewer.btn.keys": "שליחת מקשים וקיצורים למארח",
+  "viewer.btn.monitor": "בחירת המסך שיוצג",
   "viewer.btn.aiTitle": "סוכני AI (אסימוני MCP)",
   "viewer.btn.ai": "סוכני AI",
   "viewer.btn.kbd": "מקלדת על המסך",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "הגדרות השידור חלות כשיש חיבור.",
   "viewer.set.reset": "שחזור ברירות מחדל",
   "viewer.set.done": "סיום",
+
+  "viewer.monitor.title": "הצגת מסך",
+  "viewer.monitor.primary": "ראשי",
+  "viewer.monitor.all": "כל המסכים",
+  "viewer.monitor.note": "כל מי שצופה במחשב המארח רואה את המסך שבחרת.",
+  "viewer.monitor.failed": "לא ניתן להחליף מסך: {error}",
 
   "viewer.keys.title": "שליחת צירופי מקשים",
   "viewer.keys.cadTitle": "שליחת Ctrl+Alt+Del למארח (מסך הכניסה והנעילה של Windows)",

@@ -13,6 +13,7 @@
   "viewer.grip": "اسحب لنقل شريط الأدوات · انقر نقرًا مزدوجًا لإعادته إلى مكانه",
   "viewer.btn.status": "تفاصيل الاتصال",
   "viewer.btn.keys": "إرسال مفاتيح واختصارات إلى المضيف",
+  "viewer.btn.monitor": "اختر الشاشة التي تُعرض",
   "viewer.btn.aiTitle": "وكلاء الذكاء الاصطناعي (رموز MCP)",
   "viewer.btn.ai": "وكلاء الذكاء الاصطناعي",
   "viewer.btn.kbd": "لوحة المفاتيح على الشاشة",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "تُطبّق إعدادات البث عند الاتصال.",
   "viewer.set.reset": "استعادة الافتراضيات",
   "viewer.set.done": "تم",
+
+  "viewer.monitor.title": "عرض الشاشة",
+  "viewer.monitor.primary": "الرئيسية",
+  "viewer.monitor.all": "كل الشاشات",
+  "viewer.monitor.note": "يرى كل من يشاهد هذا المضيف الشاشة التي تختارها.",
+  "viewer.monitor.failed": "تعذّر تبديل الشاشة: {error}",
 
   "viewer.keys.title": "إرسال مجموعات مفاتيح",
   "viewer.keys.cadTitle": "إرسال Ctrl+Alt+Del إلى المضيف (شاشة تسجيل الدخول والقفل في Windows)",

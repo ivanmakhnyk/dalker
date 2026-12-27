@@ -13,6 +13,7 @@
   "viewer.grip": "Перетягніть, щоб перемістити панель · двічі клацніть, щоб повернути її на місце",
   "viewer.btn.status": "Відомості про з'єднання",
   "viewer.btn.keys": "Надіслати клавіші та комбінації на хост",
+  "viewer.btn.monitor": "Вибрати, який монітор показувати",
   "viewer.btn.aiTitle": "ШІ-агенти (токени MCP)",
   "viewer.btn.ai": "ШІ-агенти",
   "viewer.btn.kbd": "Екранна клавіатура",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Налаштування потоку застосовуються після з'єднання.",
   "viewer.set.reset": "Скинути налаштування",
   "viewer.set.done": "Готово",
+
+  "viewer.monitor.title": "Показати монітор",
+  "viewer.monitor.primary": "основний",
+  "viewer.monitor.all": "Усі монітори",
+  "viewer.monitor.note": "Усі, хто дивиться цей хост, бачать вибраний вами монітор.",
+  "viewer.monitor.failed": "Не вдалося перемкнути монітор: {error}",
 
   "viewer.keys.title": "Надіслати комбінації клавіш",
   "viewer.keys.cadTitle": "Надіслати Ctrl+Alt+Del на хост (вхід у Windows і екран блокування)",

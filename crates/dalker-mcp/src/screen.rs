@@ -230,6 +230,7 @@ mod tests {
                 format: PixelFormat::Bgra8,
                 data: buf.into(),
                 timestamp: Duration::ZERO,
+                source: Default::default(),
             }
         }
     }

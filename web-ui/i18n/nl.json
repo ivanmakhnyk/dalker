@@ -13,6 +13,7 @@
   "viewer.grip": "Sleep om de werkbalk te verplaatsen · dubbelklik om hem terug te zetten",
   "viewer.btn.status": "Verbindingsdetails",
   "viewer.btn.keys": "Toetsen en sneltoetsen naar de host sturen",
+  "viewer.btn.monitor": "Kies welk scherm wordt getoond",
   "viewer.btn.aiTitle": "AI-agents (MCP-tokens)",
   "viewer.btn.ai": "AI-agents",
   "viewer.btn.kbd": "Schermtoetsenbord",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Streaminstellingen gelden zodra je verbonden bent.",
   "viewer.set.reset": "Standaardwaarden",
   "viewer.set.done": "Klaar",
+
+  "viewer.monitor.title": "Scherm tonen",
+  "viewer.monitor.primary": "hoofdscherm",
+  "viewer.monitor.all": "Alle schermen",
+  "viewer.monitor.note": "Iedereen die deze host bekijkt, ziet het scherm dat je kiest.",
+  "viewer.monitor.failed": "Kan niet van scherm wisselen: {error}",
 
   "viewer.keys.title": "Toetscombinaties sturen",
   "viewer.keys.cadTitle": "Ctrl+Alt+Del naar de host sturen (Windows-aanmelding en vergrendelscherm)",

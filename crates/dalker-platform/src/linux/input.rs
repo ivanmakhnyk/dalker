@@ -30,10 +30,15 @@ pub struct UinputInjector {
     keyboard: VirtualDevice,
     pointer: Option<VirtualDevice>,
     display: DisplayInfo,
-    /// Wayland and GNOME: the absolute device spans every monitor, while only one is
-    /// streamed. `None` (X11) = the device spans exactly the captured screen.
+    /// The absolute device spans every monitor, while one (or all of them) is streamed: where
+    /// the picture is on the desktop. `None` = the device spans exactly the captured screen
+    /// (X11 without RandR monitors).
     layout: Option<MonitorLayout>,
+    /// The streamed GNOME monitor's connector (`None` = the primary one).
+    monitor: Option<String>,
     gnome: Option<zbus::blocking::Connection>,
+    /// X11 without GNOME: the X server, asked for its RandR monitors.
+    x11: Option<(x11rb::rust_connection::RustConnection, u32)>,
     /// Started for a Wayland session: GNOME may not be on the bus yet (the agent starts
     /// with the session), and other desktops' layout is known once a stream started, so
     /// keep looking for it.
@@ -82,7 +87,9 @@ impl UinputInjector {
                 height: 1080,
             },
             layout: None,
+            monitor: None,
             gnome: None,
+            x11: None,
             wayland: super::is_wayland_session(),
             layout_checked: Instant::now(),
             wheel_acc: (0.0, 0.0),
@@ -91,6 +98,13 @@ impl UinputInjector {
         };
         if inj.wayland || gnome::gnome_session_available() {
             inj.gnome = zbus::blocking::Connection::session().ok();
+            inj.layout = inj.desktop_layout();
+        } else if std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
+            use x11rb::connection::Connection as _;
+            inj.x11 = x11rb::connect(None).ok().map(|(c, screen)| {
+                let root = c.setup().roots[screen].root;
+                (c, root)
+            });
             inj.layout = inj.desktop_layout();
         }
         inj.pointer = Some(inj.build_pointer()?);
@@ -153,13 +167,22 @@ impl UinputInjector {
             .ok_or_else(|| InputError::Backend("pointer device unavailable".into()))
     }
 
-    /// Where the streamed monitor lies on the desktop: from Mutter on GNOME, otherwise (other
-    /// Wayland desktops) from the compositor's outputs and the portal's stream.
+    /// Where the streamed monitor lies on the desktop: from Mutter on GNOME, from the
+    /// compositor's outputs and the portal's stream on other Wayland desktops, and from RandR
+    /// on X11.
     fn desktop_layout(&self) -> Option<MonitorLayout> {
+        if let Some((conn, root)) = &self.x11 {
+            return super::capture::x11_layout(conn, *root, self.monitor.as_deref());
+        }
         self.gnome
             .as_ref()
-            .and_then(gnome::monitor_layout)
+            .and_then(|c| gnome::monitor_layout(c, self.monitor.as_deref()))
             .or_else(|| self.wayland.then(portal::monitor_layout).flatten())
+    }
+
+    /// Whether the layout can change under us and is worth reading again.
+    fn follows_layout(&self) -> bool {
+        self.gnome.is_some() || self.wayland || self.x11.is_some()
     }
 
     /// Re-reads the monitor layout and recreates the pointer if it changed (monitors
@@ -169,7 +192,7 @@ impl UinputInjector {
         if self.gnome.is_none() && self.wayland {
             self.gnome = zbus::blocking::Connection::session().ok();
         }
-        if self.gnome.is_none() && !self.wayland {
+        if !self.follows_layout() {
             return;
         }
         let layout = self.desktop_layout();
@@ -190,8 +213,7 @@ impl UinputInjector {
     }
 
     fn abs_events(&mut self, x: f32, y: f32) -> [evdev::InputEvent; 2] {
-        if (self.gnome.is_some() || self.wayland) && self.layout_checked.elapsed() >= LAYOUT_RECHECK
-        {
+        if self.follows_layout() && self.layout_checked.elapsed() >= LAYOUT_RECHECK {
             self.refresh_layout();
         }
         let (px, py) = map_point(NormPoint::new(x, y), self.display, self.layout);
@@ -347,12 +369,12 @@ fn us_key(c: char) -> Option<(&'static str, bool)> {
 }
 
 /// Device position for a normalized point on the streamed screen. On GNOME the stream
-/// is the primary monitor minus the red border, so the picture maps onto the area inside
+/// is the chosen (by default the primary) monitor minus the red border, so the picture maps onto the area inside
 /// the border, and the outermost pixels of the picture reach out to the screen edge.
 fn map_point(p: NormPoint, display: DisplayInfo, layout: Option<MonitorLayout>) -> (i32, i32) {
     match layout {
         Some(l) => {
-            let inset = gnome::BORDER_INSET.min(l.width / 2).min(l.height / 2);
+            let inset = l.inset.min(l.width / 2).min(l.height / 2);
             let (x, y) = p.to_pixels(l.width - 2 * inset, l.height - 2 * inset);
             (
                 l.x as i32 + across_border(x, l.width, inset),
@@ -399,7 +421,7 @@ impl InputInjector for UinputInjector {
 
     fn set_display(&mut self, display: DisplayInfo) {
         let changed = display != self.display;
-        if self.gnome.is_some() || self.wayland {
+        if self.follows_layout() {
             self.display = display;
             self.refresh_layout();
             if self.layout.is_some() {
@@ -412,6 +434,16 @@ impl InputInjector for UinputInjector {
         }
         self.display = display;
         self.rebuild_pointer();
+    }
+
+    fn set_monitor(&mut self, monitor: Option<&str>) {
+        if self.monitor.as_deref() == monitor {
+            return;
+        }
+        self.monitor = monitor.map(str::to_owned);
+        if self.follows_layout() {
+            self.refresh_layout();
+        }
     }
 
     fn inject(&mut self, event: &InputEvent) -> Result<(), InputError> {
@@ -521,6 +553,7 @@ mod tests {
             height: 800,
             desktop_width: 2560,
             desktop_height: 800,
+            inset: gnome::BORDER_INSET,
         };
         assert_eq!(
             map_point(NormPoint::new(0.5, 0.5), display, Some(left)),
@@ -549,6 +582,7 @@ mod tests {
             height: 800,
             desktop_width: 3200,
             desktop_height: 1200,
+            inset: gnome::BORDER_INSET,
         };
         assert_eq!(
             map_point(NormPoint::new(0.0, 0.0), display, Some(right)),
@@ -566,6 +600,7 @@ mod tests {
             height: 720,
             desktop_width: 1280,
             desktop_height: 720,
+            inset: gnome::BORDER_INSET,
         };
         let big = DisplayInfo {
             width: 2560,
@@ -575,7 +610,25 @@ mod tests {
             map_point(NormPoint::new(0.5, 0.5), big, Some(hidpi)),
             (640, 360)
         );
-        // X11: the display itself.
+        // All monitors, or an X11 monitor: nothing is cut off.
+        let whole = MonitorLayout {
+            x: 1920,
+            y: 0,
+            width: 1280,
+            height: 800,
+            desktop_width: 3200,
+            desktop_height: 800,
+            inset: 0,
+        };
+        assert_eq!(
+            map_point(NormPoint::new(0.0, 0.0), display, Some(whole)),
+            (1920, 0)
+        );
+        assert_eq!(
+            map_point(NormPoint::new(20.0 / 1279.0, 1.0), display, Some(whole)),
+            (1940, 799)
+        );
+        // X11 without RandR: the display itself.
         assert_eq!(
             map_point(NormPoint::new(1.0, 0.0), display, None),
             (1279, 0)

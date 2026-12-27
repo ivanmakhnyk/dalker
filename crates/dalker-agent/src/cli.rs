@@ -124,6 +124,10 @@ pub struct Cli {
     pub mock_width: u32,
     #[arg(long, default_value_t = 720)]
     pub mock_height: u32,
+    /// Pretend monitors of the mock source, to try the monitor picker (1-4).
+    #[arg(long, default_value_t = 1,
+          value_parser = clap::value_parser!(u32).range(1..=crate::monitors::MAX_MOCK_MONITORS as i64))]
+    pub mock_monitors: u32,
 
     /// Maximum frames per second sent to viewers (1-120).
     #[arg(long, env = stream::KEY_FPS, default_value_t = stream::DEFAULT_FPS,

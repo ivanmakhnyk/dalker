@@ -13,6 +13,7 @@
   "viewer.grip": "拖动以移动工具栏 · 双击放回原处",
   "viewer.btn.status": "连接详情",
   "viewer.btn.keys": "向主机发送按键和快捷键",
+  "viewer.btn.monitor": "选择要显示的显示器",
   "viewer.btn.aiTitle": "AI 代理（MCP 令牌）",
   "viewer.btn.ai": "AI 代理",
   "viewer.btn.kbd": "屏幕键盘",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "视频流设置将在连接后应用。",
   "viewer.set.reset": "恢复默认值",
   "viewer.set.done": "完成",
+
+  "viewer.monitor.title": "显示显示器",
+  "viewer.monitor.primary": "主显示器",
+  "viewer.monitor.all": "所有显示器",
+  "viewer.monitor.note": "所有正在查看此主机的人都会看到你选择的显示器。",
+  "viewer.monitor.failed": "无法切换显示器：{error}",
 
   "viewer.keys.title": "发送组合键",
   "viewer.keys.cadTitle": "向主机发送 Ctrl+Alt+Del（Windows 登录和锁定屏幕）",

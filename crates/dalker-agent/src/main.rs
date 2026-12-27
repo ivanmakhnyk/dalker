@@ -19,6 +19,7 @@ mod cli;
 mod config_watch;
 mod diagnostics;
 mod listeners;
+mod monitors;
 mod settings;
 mod stream;
 mod stun;
@@ -32,9 +33,9 @@ use std::time::{Duration, Instant};
 use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, FromArgMatches};
 use dalker_core::{
-    CaptureError, Clipboard, ClipboardError, DisplayInfo, InputEvent, InputInjector, InputTracker,
-    MockCapturer, MockClipboard, MockInjector, PlatformError, RawFrame, ScreenCapturer,
-    MAX_CLIPBOARD_BYTES,
+    CaptureError, Clipboard, ClipboardError, DisplayInfo, FrameSource, InputEvent, InputInjector,
+    InputTracker, MockCapturer, MockClipboard, MockInjector, PlatformError, RawFrame,
+    ScreenCapturer, MAX_CLIPBOARD_BYTES,
 };
 use dalker_mcp::tokens::{self, TokenRecord};
 use dalker_mcp::{HostCommand, McpServer};
@@ -525,10 +526,31 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
         CaptureMode::Mock => {
             let inj = MockInjector::new();
             let (w, h, fps) = (cli.mock_width, cli.mock_height, cli.fps);
+            let mock_monitors = cli.mock_monitors;
+            let several = mock_monitors > 1;
             let paired = inj.clone();
             (
-                Box::new(move || {
-                    Ok(Box::new(MockCapturer::new(w, h, fps).with_injector(&paired)) as _)
+                Box::new(move |monitor: Option<&str>| {
+                    let one = |n: u32| {
+                        let cap = MockCapturer::new(w, h, fps).with_injector(&paired);
+                        if several {
+                            cap.with_label(&format!("Display {n}"))
+                        } else {
+                            cap
+                        }
+                    };
+                    if several && monitor == Some(dalker_core::ALL_MONITORS) {
+                        let parts = (1..=mock_monitors)
+                            .map(|n| (Box::new(one(n)) as Box<dyn ScreenCapturer>, (n - 1) * w, 0))
+                            .collect();
+                        return Ok(Box::new(dalker_core::CompositeCapturer::new(parts)?) as _);
+                    }
+                    // "mock-2" → "DISPLAY 2"
+                    let n = monitor
+                        .and_then(|m| m.strip_prefix("mock-"))
+                        .and_then(|n| n.parse().ok())
+                        .unwrap_or(1);
+                    Ok(Box::new(one(n)) as _)
                 }),
                 Some(Box::new(inj)),
             )
@@ -547,7 +569,7 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
                     capture_name = name.to_string();
                     None
                 }
-                None => Some(dalker_platform::create_capturer(desktop)),
+                None => Some(dalker_platform::create_capturer(desktop, None)),
             };
             match probe {
                 None => {}
@@ -573,11 +595,19 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
             };
             // Detected again on every attempt: GNOME may come up after the agent.
             (
-                Box::new(|| dalker_platform::create_capturer(dalker_platform::Desktop::detect())),
+                Box::new(|monitor: Option<&str>| {
+                    dalker_platform::create_capturer(dalker_platform::Desktop::detect(), monitor)
+                }),
                 injector,
             )
         }
     };
+    let monitors = Arc::new(match cli.capture {
+        CaptureMode::Mock => {
+            monitors::Monitors::mock(cli.mock_monitors, cli.mock_width, cli.mock_height)
+        }
+        CaptureMode::Native => monitors::Monitors::native(),
+    });
     let (frame_tx, _) = watch::channel::<Option<Arc<RawFrame>>>(None);
     let (display_tx, display_rx) = watch::channel::<Option<DisplayInfo>>(None);
     let (control_tx, control_rx) = mpsc::unbounded_channel::<(SessionId, ControlMessage)>();
@@ -588,8 +618,12 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
     let border_ready = Arc::new(AtomicBool::new(mock));
     let border_shown = Arc::new(AtomicBool::new(mock));
     let active = Arc::new(AtomicUsize::new(0));
+    // The monitor generation of the last frame published (see `PointerGate`).
+    let visible_generation = Arc::new(AtomicU64::new(0));
     spawn_capture_thread(
         capture_factory,
+        monitors.subscribe(),
+        Arc::clone(&visible_generation),
         frame_tx.clone(),
         display_tx,
         Arc::clone(&active),
@@ -608,7 +642,13 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
     let clipboard_requests =
         spawn_clipboard_thread(clipboard_factory, clipboard_tx, Arc::clone(&active))?;
     let input_available = injector.is_some();
-    spawn_input_thread(injector, control_rx, display_rx, clipboard_requests.clone())?;
+    spawn_input_thread(
+        injector,
+        control_rx,
+        display_rx,
+        PointerGate::new(visible_generation),
+        clipboard_requests.clone(),
+    )?;
 
     let limits = stream::Limits {
         fps: cli.fps,
@@ -657,6 +697,8 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
         file_access: Arc::new(dalker_platform::open_file_access),
         mcp_active: Arc::new(AtomicUsize::new(0)),
         next_mcp_id: AtomicU64::new(1),
+        monitors,
+        switching: std::sync::Mutex::new(()),
     });
     let mcp = mcp_server(&cli, &signaling);
     // "Disconnect everyone" from the border's own controls (GNOME panel, macOS menu bar).
@@ -1127,7 +1169,20 @@ impl dalker_mcp::DesktopHandle for Agent {
             info[key] = self.info[key].clone();
         }
         info["locked"] = serde_json::Value::Bool(dalker_platform::screen_locked());
+        add_monitors(&mut info, &self.monitors);
         info
+    }
+
+    fn select_monitor(&self, id: Option<&str>) -> Result<(), String> {
+        Agent::select_monitor(self, id)
+    }
+
+    fn current_monitor(&self) -> Option<String> {
+        self.monitors.info()["monitor"].as_str().map(str::to_owned)
+    }
+
+    fn monitor_generation(&self) -> u64 {
+        self.monitors.selection().generation
     }
 
     fn frames(&self) -> dalker_mcp::FrameWatch {
@@ -1173,6 +1228,9 @@ impl dalker_mcp::DesktopHandle for Agent {
     fn send(&self, id: u64, cmd: HostCommand) {
         let msg = match cmd {
             HostCommand::Input(ev) => ControlMessage::Input(ev),
+            HostCommand::AimedInput { event, generation } => {
+                ControlMessage::AimedInput { event, generation }
+            }
             HostCommand::SetClipboard(text) => ControlMessage::Clipboard(text),
             HostCommand::EndSession => ControlMessage::Closed,
         };
@@ -1238,9 +1296,33 @@ struct Agent {
     file_access: dalker_core::files::FileAccessFactory,
     mcp_active: Arc<AtomicUsize>,
     next_mcp_id: AtomicU64,
+    monitors: Arc<monitors::Monitors>,
+    /// Held while a switch is chosen and announced to the input thread, so two switches at
+    /// once reach it in the order of their generations.
+    switching: std::sync::Mutex<()>,
 }
 
 impl Agent {
+    /// Streams the monitor called `id` (`None` = the primary one) to everyone watching.
+    fn select_monitor(&self, id: Option<&str>) -> Result<(), String> {
+        let _order = self.switching.lock().unwrap();
+        if let Some(chosen) = self.monitors.select(id)? {
+            // Nobody may see (or click on) a frame of the old monitor as if it were the new
+            // one: viewers keep their last picture until the new monitor's first frame.
+            self.frames.send_replace(None);
+            // Input queued so far was aimed at the old monitor and lands there; pointer input
+            // after this waits for the new monitor's first frame (see `PointerGate`).
+            let _ = self.control.send((
+                0,
+                ControlMessage::SwitchMonitor {
+                    monitor: chosen.id,
+                    generation: chosen.generation,
+                },
+            ));
+        }
+        Ok(())
+    }
+
     /// Ends every running WebRTC stream, telling each viewer why.
     fn end_streams(&self, reason: EndReason) {
         self.sign_out.send_replace(Some(reason));
@@ -1381,8 +1463,20 @@ impl SignalingHandler for Agent {
             "max_downscale": dalker_webrtc::settings::MAX_DOWNSCALE,
         });
         info["locked"] = serde_json::Value::Bool(dalker_platform::screen_locked());
+        add_monitors(&mut info, &self.monitors);
         info
     }
+
+    fn select_monitor(&self, id: Option<String>) -> Result<(), String> {
+        Agent::select_monitor(self, id.as_deref())
+    }
+}
+
+/// Adds the monitors viewers can choose from, and the one streamed, to the host's info.
+fn add_monitors(info: &mut serde_json::Value, monitors: &monitors::Monitors) {
+    let m = monitors.info();
+    info["monitors"] = m["monitors"].clone();
+    info["monitor"] = m["monitor"].clone();
 }
 
 // ------------------------------------------------------------------ capture
@@ -1399,10 +1493,14 @@ fn may_capture(
         && border_shown.load(Ordering::SeqCst)
 }
 
-type CaptureFactory = Box<dyn Fn() -> Result<Box<dyn ScreenCapturer>, PlatformError> + Send>;
+/// Starts the capture of a monitor (`None` = the primary one).
+type CaptureFactory =
+    Box<dyn Fn(Option<&str>) -> Result<Box<dyn ScreenCapturer>, PlatformError> + Send>;
 
 fn spawn_capture_thread(
     factory: CaptureFactory,
+    mut monitor: watch::Receiver<monitors::Selection>,
+    visible_generation: Arc<AtomicU64>,
     frames: watch::Sender<Option<Arc<RawFrame>>>,
     display: watch::Sender<Option<DisplayInfo>>,
     viewers: Arc<AtomicUsize>,
@@ -1412,6 +1510,8 @@ fn spawn_capture_thread(
         .name("dalker-capture".into())
         .spawn(move || {
             let mut capturer: Option<Box<dyn ScreenCapturer>> = None;
+            // The monitor choice the capturer was started for; stamped on its frames.
+            let mut source = FrameSource::default();
             let mut failures = FailureLog::default();
             loop {
                 // Idle: release the capture backend entirely. Recreating it on
@@ -1423,9 +1523,23 @@ fn spawn_capture_thread(
                     std::thread::sleep(Duration::from_millis(100));
                     continue;
                 }
+                // Another monitor was chosen: start over on it.
+                if monitor.has_changed().unwrap_or(false) {
+                    monitor.borrow_and_update();
+                    if capturer.take().is_some() {
+                        tracing::info!("switching to another monitor");
+                    }
+                }
                 let cap = match &mut capturer {
                     Some(c) => c,
-                    None => match factory() {
+                    None => match factory({
+                        let chosen = monitor.borrow_and_update().clone();
+                        source = FrameSource {
+                            generation: chosen.generation,
+                            monitor: chosen.id.map(Into::into),
+                        };
+                        source.monitor.as_deref()
+                    }) {
                         Ok(c) => {
                             tracing::info!(backend = c.name(), display = ?c.display(), "capture started");
                             failures.recovered();
@@ -1440,13 +1554,18 @@ fn spawn_capture_thread(
                     },
                 };
                 match cap.next_frame(Duration::from_millis(100)) {
-                    // The border may have gone off while this frame was being grabbed.
+                    // The border may have gone off while this frame was being grabbed, or
+                    // another monitor been chosen.
                     Ok(Some(_)) if !may_capture(&frames, &viewers, &border_shown) => {}
-                    Ok(Some(frame)) => {
+                    Ok(Some(_)) if monitor.has_changed().unwrap_or(false) => {}
+                    Ok(Some(mut frame)) => {
                         let info = frame.display_info();
                         if *display.borrow() != Some(info) {
                             display.send_replace(Some(info));
                         }
+                        frame.source = source.clone();
+                        // Before the frame is out, so whoever sees it may point at it.
+                        visible_generation.store(source.generation, Ordering::SeqCst);
                         frames.send_replace(Some(Arc::new(frame)));
                     }
                     Ok(None) => {}
@@ -1469,10 +1588,53 @@ fn spawn_capture_thread(
 
 // ------------------------------------------------------------------ input
 
+/// Keeps pointer input meant for one monitor off another. After a switch, pointer events
+/// (moves, clicks, scrolls) wait for the new monitor's first frame: until it is published,
+/// whoever sent them was still looking at the old monitor. Viewers and AI agents also say
+/// which monitor generation they aimed at, so events for the old monitor are dropped even
+/// after the new one is published. Keys are not tied to a position and pass, unless they were
+/// aimed too (modifiers held for a click).
+struct PointerGate {
+    /// The generation of the last frame published (set by the capture thread).
+    visible: Arc<AtomicU64>,
+    /// The generation of the last switch the input thread applied.
+    current: u64,
+}
+
+impl PointerGate {
+    fn new(visible: Arc<AtomicU64>) -> Self {
+        Self {
+            visible,
+            current: 0,
+        }
+    }
+
+    /// The input thread moved its injector to the monitor of `generation`.
+    fn switched(&mut self, generation: u64) {
+        self.current = self.current.max(generation);
+    }
+
+    /// Whether `ev` may be applied; `aimed` is the generation it was aimed at, if known.
+    fn admits(&self, ev: &InputEvent, aimed: Option<u64>) -> bool {
+        let pointer = matches!(
+            ev,
+            InputEvent::MouseMove { .. }
+                | InputEvent::MouseButton { .. }
+                | InputEvent::Wheel { .. }
+        );
+        if !pointer && aimed.is_none() {
+            return true;
+        }
+        self.visible.load(Ordering::SeqCst) >= self.current
+            && aimed.is_none_or(|g| g == self.current)
+    }
+}
+
 fn spawn_input_thread(
     mut injector: Option<Box<dyn InputInjector>>,
     mut control: mpsc::UnboundedReceiver<(SessionId, ControlMessage)>,
     mut display: watch::Receiver<Option<DisplayInfo>>,
+    mut gate: PointerGate,
     clipboard: std::sync::mpsc::Sender<ClipboardRequest>,
 ) -> Result<()> {
     std::thread::Builder::new()
@@ -1488,12 +1650,41 @@ fn spawn_input_thread(
                 }
             };
             while let Some((id, msg)) = control.blocking_recv() {
+                // Before the new monitor's size is applied: buttons and keys held on the old
+                // monitor are let go there.
+                if let ControlMessage::SwitchMonitor {
+                    monitor,
+                    generation,
+                } = &msg
+                {
+                    for t in trackers.values_mut() {
+                        for ev in t.drain_release_events() {
+                            apply(&mut injector, &ev);
+                        }
+                    }
+                    if let Some(inj) = &mut injector {
+                        inj.set_monitor(monitor.as_deref());
+                    }
+                    gate.switched(*generation);
+                    continue;
+                }
                 if display.has_changed().unwrap_or(false) {
                     if let (Some(inj), Some(d)) = (&mut injector, *display.borrow_and_update()) {
                         tracing::debug!(?d, "input mapped to display");
                         inj.set_display(d);
                     }
                 }
+                // Pointer input aimed at a monitor that is no longer streamed is dropped.
+                let msg = match msg {
+                    ControlMessage::Input(ev) if !gate.admits(&ev, None) => continue,
+                    ControlMessage::AimedInput { event, generation } => {
+                        if !gate.admits(&event, Some(generation)) {
+                            continue;
+                        }
+                        ControlMessage::Input(event)
+                    }
+                    msg => msg,
+                };
                 let tracker = trackers.entry(id).or_default();
                 match msg {
                     ControlMessage::Input(InputEvent::ReleaseAll) => {
@@ -1528,6 +1719,8 @@ fn spawn_input_thread(
                             }
                         }
                     }
+                    // Handled above.
+                    ControlMessage::SwitchMonitor { .. } | ControlMessage::AimedInput { .. } => {}
                 }
             }
         })
@@ -1821,6 +2014,233 @@ mod tests {
         viewers.store(0, Ordering::SeqCst);
         assert!(!may_capture(&frames, &viewers, &shown), "viewer left");
         drop(rx);
+    }
+
+    /// Records what reaches the injector, monitor switches included.
+    #[derive(Clone, Default)]
+    struct Recorder(Arc<std::sync::Mutex<Vec<String>>>);
+
+    impl InputInjector for Recorder {
+        fn name(&self) -> &str {
+            "recorder"
+        }
+        fn set_display(&mut self, _display: DisplayInfo) {}
+        fn set_monitor(&mut self, monitor: Option<&str>) {
+            let m = monitor.unwrap_or("primary");
+            self.0.lock().unwrap().push(format!("monitor {m}"));
+        }
+        fn inject(&mut self, event: &InputEvent) -> Result<(), dalker_core::InputError> {
+            let line = match event {
+                InputEvent::MouseMove { x, .. } => format!("move {x}"),
+                InputEvent::MouseButton { down, x, .. } => format!("button {down} {x}"),
+                InputEvent::Key { code, down } => format!("key {code} {down}"),
+                other => format!("{other:?}"),
+            };
+            self.0.lock().unwrap().push(line);
+            Ok(())
+        }
+    }
+
+    impl Recorder {
+        fn take(&self) -> Vec<String> {
+            std::mem::take(&mut *self.0.lock().unwrap())
+        }
+    }
+
+    /// Sends `msgs` to the input thread and waits until it has handled them.
+    fn feed(
+        control: &mpsc::UnboundedSender<(SessionId, ControlMessage)>,
+        msgs: Vec<ControlMessage>,
+    ) {
+        for m in msgs {
+            control.send((7, m)).unwrap();
+        }
+        let (done, applied) = std::sync::mpsc::channel();
+        control.send((7, ControlMessage::Flush(done))).unwrap();
+        applied.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+
+    fn mv(x: f32) -> InputEvent {
+        InputEvent::MouseMove { x, y: 0.5 }
+    }
+
+    fn click(down: bool, x: f32) -> InputEvent {
+        InputEvent::MouseButton {
+            button: dalker_core::MouseButton::Left,
+            down,
+            x,
+            y: 0.5,
+        }
+    }
+
+    #[test]
+    fn pointer_input_for_the_old_monitor_never_reaches_the_new_one() {
+        let rec = Recorder::default();
+        let (control, control_rx) = mpsc::unbounded_channel();
+        let (_display, display_rx) = watch::channel(None);
+        let (clipboard, _clipboard_rx) = std::sync::mpsc::channel();
+        let visible = Arc::new(AtomicU64::new(0));
+        spawn_input_thread(
+            Some(Box::new(rec.clone())),
+            control_rx,
+            display_rx,
+            PointerGate::new(Arc::clone(&visible)),
+            clipboard,
+        )
+        .unwrap();
+        let key = |code: &str| InputEvent::Key {
+            code: code.into(),
+            down: true,
+        };
+
+        // A's input queued before the switch lands on A; the button held there is let go
+        // there. B's first frame is late: what the viewer sent while it still saw A is dropped.
+        feed(
+            &control,
+            vec![
+                ControlMessage::Input(mv(0.1)),
+                ControlMessage::Input(click(true, 0.1)),
+                ControlMessage::SwitchMonitor {
+                    monitor: Some("B".into()),
+                    generation: 1,
+                },
+                ControlMessage::AimedInput {
+                    event: mv(0.2),
+                    generation: 0,
+                },
+                ControlMessage::Input(click(true, 0.2)),
+                ControlMessage::Input(click(false, 0.2)),
+                ControlMessage::Input(InputEvent::Wheel { dx: 0.0, dy: 120.0 }),
+                ControlMessage::Input(key("KeyA")),
+            ],
+        );
+        assert_eq!(
+            rec.take(),
+            [
+                "move 0.1",
+                "button true 0.1",
+                "button false 0.1",
+                "monitor B",
+                "key KeyA true"
+            ]
+        );
+
+        // B's first frame is out. A viewer that hasn't got it yet is still aimed at A; one
+        // that has (or input that says nothing, like an AI agent's) reaches B.
+        visible.store(1, Ordering::SeqCst);
+        feed(
+            &control,
+            vec![
+                ControlMessage::AimedInput {
+                    event: click(true, 0.3),
+                    generation: 0,
+                },
+                ControlMessage::AimedInput {
+                    event: mv(0.4),
+                    generation: 1,
+                },
+                ControlMessage::AimedInput {
+                    event: click(true, 0.4),
+                    generation: 1,
+                },
+                ControlMessage::Input(click(false, 0.5)),
+            ],
+        );
+        assert_eq!(
+            rec.take(),
+            ["move 0.4", "button true 0.4", "button false 0.5"]
+        );
+    }
+
+    /// The rest of an AI agent's drag, aimed at a screenshot of A, after a switch to B whose
+    /// frames are out already.
+    #[test]
+    fn a_drag_aimed_at_the_old_monitor_ends_with_the_switch() {
+        let rec = Recorder::default();
+        let (control, control_rx) = mpsc::unbounded_channel();
+        let (_display, display_rx) = watch::channel(None);
+        let (clipboard, _clipboard_rx) = std::sync::mpsc::channel();
+        spawn_input_thread(
+            Some(Box::new(rec.clone())),
+            control_rx,
+            display_rx,
+            PointerGate::new(Arc::new(AtomicU64::new(1))),
+            clipboard,
+        )
+        .unwrap();
+        let aimed = |event| ControlMessage::AimedInput {
+            event,
+            generation: 0,
+        };
+        let ctrl = |down| InputEvent::Key {
+            code: "ControlLeft".into(),
+            down,
+        };
+        feed(
+            &control,
+            vec![
+                aimed(ctrl(true)),
+                aimed(click(true, 0.1)),
+                ControlMessage::SwitchMonitor {
+                    monitor: Some("B".into()),
+                    generation: 1,
+                },
+                aimed(mv(0.2)),
+                aimed(click(false, 0.3)),
+                aimed(click(true, 0.3)),
+                aimed(InputEvent::Wheel { dx: 0.0, dy: 120.0 }),
+                aimed(ctrl(false)),
+                aimed(ctrl(true)),
+                ControlMessage::Input(InputEvent::ReleaseAll),
+            ],
+        );
+        assert_eq!(
+            rec.take(),
+            [
+                "key ControlLeft true",
+                "button true 0.1",
+                "button false 0.1",
+                "key ControlLeft false",
+                "monitor B"
+            ]
+        );
+    }
+
+    #[test]
+    fn frames_carry_the_monitor_they_were_captured_on() {
+        let monitors = monitors::Monitors::mock(2, 64, 36);
+        let (frames, mut rx) = watch::channel::<Option<Arc<RawFrame>>>(None);
+        let (display, _display_rx) = watch::channel(None);
+        let visible = Arc::new(AtomicU64::new(0));
+        let factory: CaptureFactory = Box::new(|_monitor: Option<&str>| {
+            Ok(Box::new(MockCapturer::new(64, 36, 60)) as Box<dyn ScreenCapturer>)
+        });
+        spawn_capture_thread(
+            factory,
+            monitors.subscribe(),
+            Arc::clone(&visible),
+            frames,
+            display,
+            Arc::new(AtomicUsize::new(1)),
+            Arc::new(AtomicBool::new(true)),
+        )
+        .unwrap();
+        let source_of = |rx: &mut watch::Receiver<Option<Arc<RawFrame>>>, g: u64| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(f) = rx.borrow_and_update().clone() {
+                    if f.source.generation == g {
+                        return f.source.clone();
+                    }
+                }
+                assert!(Instant::now() < deadline, "no frame of generation {g}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        assert_eq!(source_of(&mut rx, 0).monitor, None);
+        monitors.select(Some("mock-2")).unwrap();
+        assert_eq!(source_of(&mut rx, 1).monitor.as_deref(), Some("mock-2"));
+        assert_eq!(visible.load(Ordering::SeqCst), 1);
     }
 
     #[test]

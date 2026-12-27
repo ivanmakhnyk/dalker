@@ -13,6 +13,7 @@
   "viewer.grip": "Плъзнете, за да преместите лентата · двукратно щракване я връща на място",
   "viewer.btn.status": "Подробности за връзката",
   "viewer.btn.keys": "Изпращане на клавиши и клавишни комбинации към хоста",
+  "viewer.btn.monitor": "Изберете кой монитор да се показва",
   "viewer.btn.aiTitle": "ИИ агенти (MCP токени)",
   "viewer.btn.ai": "ИИ агенти",
   "viewer.btn.kbd": "Екранна клавиатура",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Настройките на потока се прилагат при свързване.",
   "viewer.set.reset": "Връщане на стандартните",
   "viewer.set.done": "Готово",
+
+  "viewer.monitor.title": "Показване на монитор",
+  "viewer.monitor.primary": "основен",
+  "viewer.monitor.all": "Всички монитори",
+  "viewer.monitor.note": "Всички, които гледат този хост, виждат избрания от вас монитор.",
+  "viewer.monitor.failed": "Мониторът не можа да се смени: {error}",
 
   "viewer.keys.title": "Изпращане на клавишни комбинации",
   "viewer.keys.cadTitle": "Изпращане на Ctrl+Alt+Del към хоста (вход и заключен екран на Windows)",

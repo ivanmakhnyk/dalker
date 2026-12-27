@@ -13,6 +13,7 @@
   "viewer.grip": "Vedä siirtääksesi työkalupalkkia · kaksoisnapsauta palauttaaksesi sen paikalleen",
   "viewer.btn.status": "Yhteyden tiedot",
   "viewer.btn.keys": "Lähetä näppäimiä ja pikanäppäimiä isännälle",
+  "viewer.btn.monitor": "Valitse näytettävä näyttö",
   "viewer.btn.aiTitle": "Tekoälyagentit (MCP-tunnisteet)",
   "viewer.btn.ai": "Tekoälyagentit",
   "viewer.btn.kbd": "Näyttönäppäimistö",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Virran asetukset tulevat voimaan, kun olet yhteydessä.",
   "viewer.set.reset": "Palauta oletukset",
   "viewer.set.done": "Valmis",
+
+  "viewer.monitor.title": "Näytä näyttö",
+  "viewer.monitor.primary": "ensisijainen",
+  "viewer.monitor.all": "Kaikki näytöt",
+  "viewer.monitor.note": "Kaikki tätä isäntää katsovat näkevät valitsemasi näytön.",
+  "viewer.monitor.failed": "Näyttöä ei voitu vaihtaa: {error}",
 
   "viewer.keys.title": "Lähetä näppäinyhdistelmiä",
   "viewer.keys.cadTitle": "Lähetä Ctrl+Alt+Del isännälle (Windowsin kirjautuminen ja lukitusnäyttö)",

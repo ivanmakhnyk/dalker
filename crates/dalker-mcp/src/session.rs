@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dalker_core::{InputEvent, NormPoint, RawFrame};
+use dalker_core::{FrameSource, InputEvent, NormPoint, RawFrame};
 
 use crate::screen::{self, Format, Frame, Region, Shot};
 use crate::{DesktopHandle, FrameWatch, HostCommand};
@@ -99,6 +99,12 @@ pub(crate) struct State {
     fresh: bool,
     /// Size of the last full screenshot: what the model's coordinates refer to.
     pub frame: Option<Frame>,
+    /// The monitor choice that screenshot's frame was captured under. Mouse tools refuse to
+    /// act once the host has switched to another monitor, whose pixels the model has not seen.
+    frame_source: Option<FrameSource>,
+    /// Set when this session chose another monitor; mouse tools refuse until a full
+    /// screenshot succeeds (one that was refused or failed doesn't count).
+    needs_screenshot: bool,
     /// `max_width` of the last full screenshot, reused by `screenshot_after`.
     pub max_width: u32,
     input: Bucket,
@@ -119,6 +125,8 @@ impl Session {
             closed: Arc::clone(&closed),
             fresh: false,
             frame: None,
+            frame_source: None,
+            needs_screenshot: false,
             max_width: screen::DEFAULT_MAX_WIDTH,
             input: Bucket::new(limits.input_per_sec, limits.input_burst),
             shots: Bucket::new(limits.screenshots_per_sec, limits.screenshot_burst),
@@ -173,6 +181,48 @@ impl Session {
         Ok(())
     }
 
+    /// Sends one event of a mouse action aimed at monitor `generation`, unless the host shows
+    /// another monitor by now.
+    pub(crate) fn aimed_input(&self, event: InputEvent, generation: u64) -> Result<(), String> {
+        if self.is_closed() {
+            return Err(ENDED.into());
+        }
+        if self.desktop.monitor_generation() != generation {
+            return Err(SWITCHED.into());
+        }
+        let event = event.sanitized();
+        self.desktop
+            .send(self.id, HostCommand::AimedInput { event, generation });
+        Ok(())
+    }
+
+    /// Ends a mouse action aimed at monitor `generation`, whose events were sent with
+    /// `result`: waits until they are applied. An action that failed, or that a monitor switch
+    /// may have cut short, leaves nothing held.
+    pub(crate) async fn finish_aimed(
+        &self,
+        result: Result<(), String>,
+        generation: u64,
+    ) -> Result<(), String> {
+        let result = match result {
+            Ok(()) => {
+                // The input thread drops events after a switch without a word, so look once
+                // it is through with them.
+                self.flush().await?;
+                if self.desktop.monitor_generation() == generation {
+                    return Ok(());
+                }
+                Err(SWITCHED.into())
+            }
+            e => e,
+        };
+        if !self.is_closed() {
+            self.input(InputEvent::ReleaseAll)?;
+            self.flush().await?;
+        }
+        result
+    }
+
     pub(crate) fn set_clipboard(&self, text: String) -> Result<(), String> {
         if self.is_closed() {
             return Err(ENDED.into());
@@ -194,6 +244,10 @@ impl Session {
     }
 }
 
+/// Why a mouse action stopped when the host switched monitors.
+const SWITCHED: &str = "the host switched to another monitor during this action, so it was \
+                        stopped and may be incomplete; what it held is released. Take a \
+                        screenshot before using the mouse";
 pub(crate) const ENDED: &str = "this AI agent session was ended on the host";
 
 impl State {
@@ -263,26 +317,59 @@ impl State {
         }
     }
 
-    /// The coordinate frame: the last full screenshot, or what a default one would be.
+    /// The coordinate frame: the last full screenshot, or what a default one would be. With the
+    /// monitor generation it shows.
     pub(crate) async fn coordinate_frame(
         &mut self,
         desktop: &dyn DesktopHandle,
-    ) -> Result<Frame, String> {
-        if let Some(f) = self.frame {
-            return Ok(f);
+    ) -> Result<(Frame, u64), String> {
+        if let (Some(f), Some(source)) = (self.frame, &self.frame_source) {
+            return Ok((f, source.generation));
         }
         let raw = self.latest_frame(desktop).await?;
-        Ok(Frame::fit(raw.width, raw.height, screen::DEFAULT_MAX_WIDTH))
+        let frame = Frame::fit(raw.width, raw.height, screen::DEFAULT_MAX_WIDTH);
+        Ok((frame, raw.source.generation))
     }
 
-    /// Model pixel coordinates → normalized point.
+    /// Model pixel coordinates → normalized point, and the monitor generation it is on.
     pub(crate) async fn point(
         &mut self,
         desktop: &dyn DesktopHandle,
         x: f64,
         y: f64,
-    ) -> Result<NormPoint, String> {
-        self.coordinate_frame(desktop).await?.to_norm(x, y)
+    ) -> Result<(NormPoint, u64), String> {
+        self.mouse_allowed(desktop)?;
+        let (frame, generation) = self.coordinate_frame(desktop).await?;
+        Ok((frame.to_norm(x, y)?, generation))
+    }
+
+    /// Refuses mouse input while the host shows another monitor than the model last saw.
+    pub(crate) fn mouse_allowed(&self, desktop: &dyn DesktopHandle) -> Result<(), String> {
+        if self.needs_screenshot {
+            return Err(
+                "you chose another monitor; take a full screenshot of it before using the \
+                        mouse"
+                    .into(),
+            );
+        }
+        if let Some(seen) = self.frame_source.as_ref().filter(|_| self.frame.is_some()) {
+            if seen.generation != desktop.monitor_generation() {
+                return Err(format!(
+                    "the host shows another monitor now ({}) than in your last screenshot; take a \
+                     screenshot before using the mouse",
+                    desktop
+                        .current_monitor()
+                        .as_deref()
+                        .unwrap_or("the primary one")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// This session chose another monitor: mouse tools wait for a full screenshot of it.
+    pub(crate) fn require_screenshot(&mut self) {
+        self.needs_screenshot = true;
     }
 
     /// Takes a screenshot. A full one becomes the new coordinate frame; a region does not.
@@ -308,8 +395,21 @@ impl State {
     ) -> Result<(Shot, String), String> {
         let max_width = max_width.clamp(screen::MIN_MAX_WIDTH, screen::MAX_MAX_WIDTH);
         let (nw, nh) = (raw.width, raw.height);
+        // The frame's monitor travels with it: a switch while it is encoded can't relabel it.
+        let source = raw.source.clone();
         let native = match region {
             Some(r) => {
+                // A region is cut by the last full screenshot's coordinates, which only fit
+                // frames of the same monitor.
+                let other = self
+                    .frame_source
+                    .as_ref()
+                    .is_some_and(|f| f.generation != source.generation);
+                if self.needs_screenshot || (self.frame.is_some() && other) {
+                    return Err("the host shows another monitor than in your last full \
+                                screenshot; take a full screenshot first"
+                        .into());
+                }
                 let frame = match self.frame {
                     Some(f) => f,
                     None => Frame::fit(nw, nh, screen::DEFAULT_MAX_WIDTH),
@@ -342,6 +442,8 @@ impl State {
                     width: shot.width,
                     height: shot.height,
                 });
+                self.frame_source = Some(source);
+                self.needs_screenshot = false;
                 self.max_width = max_width;
                 let scale = nw as f64 / shot.width as f64;
                 format!(

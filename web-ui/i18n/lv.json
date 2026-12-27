@@ -13,6 +13,7 @@
   "viewer.grip": "Velciet, lai pārvietotu rīkjoslu · dubultklikšķis to novieto atpakaļ",
   "viewer.btn.status": "Savienojuma informācija",
   "viewer.btn.keys": "Sūtīt taustiņus un īsinājumtaustiņus resursdatoram",
+  "viewer.btn.monitor": "Izvēlieties, kuru monitoru rādīt",
   "viewer.btn.aiTitle": "MI aģenti (MCP pilnvaras)",
   "viewer.btn.ai": "MI aģenti",
   "viewer.btn.kbd": "Ekrāna tastatūra",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Straumes iestatījumi tiek lietoti, kad esat savienots.",
   "viewer.set.reset": "Atjaunot noklusējumu",
   "viewer.set.done": "Gatavs",
+
+  "viewer.monitor.title": "Rādīt monitoru",
+  "viewer.monitor.primary": "galvenais",
+  "viewer.monitor.all": "Visi monitori",
+  "viewer.monitor.note": "Visi, kas skatās šo resursdatoru, redz jūsu izvēlēto monitoru.",
+  "viewer.monitor.failed": "Neizdevās pārslēgt monitoru: {error}",
 
   "viewer.keys.title": "Sūtīt taustiņu kombinācijas",
   "viewer.keys.cadTitle": "Sūtīt Ctrl+Alt+Del resursdatoram (Windows pieteikšanās un bloķēšanas ekrāns)",

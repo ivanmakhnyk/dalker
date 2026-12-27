@@ -50,6 +50,7 @@ fn frame(w: usize, h: usize, n: usize) -> RawFrame {
         format: PixelFormat::Bgra8,
         data: Bytes::from(data),
         timestamp: Duration::ZERO,
+        source: Default::default(),
     }
 }
 

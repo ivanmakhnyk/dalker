@@ -13,6 +13,7 @@
   "viewer.grip": "Faites glisser pour déplacer la barre · double-cliquez pour la remettre en place",
   "viewer.btn.status": "Détails de la connexion",
   "viewer.btn.keys": "Envoyer des touches et des raccourcis à l’hôte",
+  "viewer.btn.monitor": "Choisir l'écran à afficher",
   "viewer.btn.aiTitle": "Agents IA (jetons MCP)",
   "viewer.btn.ai": "Agents IA",
   "viewer.btn.kbd": "Clavier à l’écran",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Les réglages du flux s’appliquent une fois connecté.",
   "viewer.set.reset": "Valeurs par défaut",
   "viewer.set.done": "Terminé",
+
+  "viewer.monitor.title": "Afficher l'écran",
+  "viewer.monitor.primary": "principal",
+  "viewer.monitor.all": "Tous les écrans",
+  "viewer.monitor.note": "Toutes les personnes qui regardent cet hôte voient l'écran choisi.",
+  "viewer.monitor.failed": "Impossible de changer d'écran : {error}",
 
   "viewer.keys.title": "Envoyer des combinaisons de touches",
   "viewer.keys.cadTitle": "Envoyer Ctrl+Alt+Suppr à l’hôte (connexion et écran de verrouillage Windows)",

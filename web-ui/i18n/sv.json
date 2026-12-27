@@ -13,6 +13,7 @@
   "viewer.grip": "Dra för att flytta verktygsfältet · dubbelklicka för att sätta tillbaka det",
   "viewer.btn.status": "Anslutningsdetaljer",
   "viewer.btn.keys": "Skicka tangenter och kortkommandon till värden",
+  "viewer.btn.monitor": "Välj vilken skärm som visas",
   "viewer.btn.aiTitle": "AI-agenter (MCP-token)",
   "viewer.btn.ai": "AI-agenter",
   "viewer.btn.kbd": "Skärmtangentbord",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Ströminställningar gäller när du är ansluten.",
   "viewer.set.reset": "Återställ standard",
   "viewer.set.done": "Klar",
+
+  "viewer.monitor.title": "Visa skärm",
+  "viewer.monitor.primary": "primär",
+  "viewer.monitor.all": "Alla skärmar",
+  "viewer.monitor.note": "Alla som tittar på den här värden ser skärmen du väljer.",
+  "viewer.monitor.failed": "Det gick inte att byta skärm: {error}",
 
   "viewer.keys.title": "Skicka tangentkombinationer",
   "viewer.keys.cadTitle": "Skicka Ctrl+Alt+Del till värden (Windows inloggning och låsskärm)",

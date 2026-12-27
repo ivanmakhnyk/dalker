@@ -13,6 +13,7 @@
   "viewer.grip": "Przeciągnij, aby przesunąć pasek · kliknij dwukrotnie, aby przywrócić go na miejsce",
   "viewer.btn.status": "Szczegóły połączenia",
   "viewer.btn.keys": "Wyślij klawisze i skróty do hosta",
+  "viewer.btn.monitor": "Wybierz, który monitor pokazać",
   "viewer.btn.aiTitle": "Agenci AI (tokeny MCP)",
   "viewer.btn.ai": "Agenci AI",
   "viewer.btn.kbd": "Klawiatura ekranowa",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Ustawienia strumienia zostaną zastosowane po połączeniu.",
   "viewer.set.reset": "Przywróć domyślne",
   "viewer.set.done": "Gotowe",
+
+  "viewer.monitor.title": "Pokaż monitor",
+  "viewer.monitor.primary": "główny",
+  "viewer.monitor.all": "Wszystkie monitory",
+  "viewer.monitor.note": "Wszyscy oglądający ten host widzą wybrany przez Ciebie monitor.",
+  "viewer.monitor.failed": "Nie udało się przełączyć monitora: {error}",
 
   "viewer.keys.title": "Wyślij kombinacje klawiszy",
   "viewer.keys.cadTitle": "Wyślij Ctrl+Alt+Del do hosta (logowanie w Windows i ekran blokady)",

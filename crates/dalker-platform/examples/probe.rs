@@ -1,16 +1,31 @@
 //! Capture-only smoke test of the native backend (no input is injected):
 //!
 //! ```text
-//! cargo run -p dalker-platform --example probe
+//! cargo run -p dalker-platform --example probe [monitor id]
 //! ```
 //!
-//! Grabs a few frames and prints geometry, timing and how much of the image is non-black.
+//! Lists the monitors that can be chosen, then grabs a few frames of the chosen one (the
+//! primary one by default) and prints geometry, timing and how much of the image is non-black.
 
 use std::time::{Duration, Instant};
 
 fn main() {
     dalker_platform::init_process();
-    let mut cap = match dalker_platform::create_capturer(dalker_platform::Desktop::detect()) {
+    let desktop = dalker_platform::Desktop::detect();
+    for m in dalker_platform::monitors(desktop) {
+        println!(
+            "monitor {:?} ({}): {}x{} at {},{}{}",
+            m.id,
+            m.name,
+            m.width,
+            m.height,
+            m.x,
+            m.y,
+            if m.primary { ", primary" } else { "" }
+        );
+    }
+    let monitor = std::env::args().nth(1);
+    let mut cap = match dalker_platform::create_capturer(desktop, monitor.as_deref()) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("capture unavailable: {e}");

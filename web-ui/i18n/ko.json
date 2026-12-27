@@ -13,6 +13,7 @@
   "viewer.grip": "드래그하여 도구 모음 이동 · 두 번 클릭하여 제자리로",
   "viewer.btn.status": "연결 세부 정보",
   "viewer.btn.keys": "호스트에 키와 단축키 보내기",
+  "viewer.btn.monitor": "표시할 모니터 선택",
   "viewer.btn.aiTitle": "AI 에이전트 (MCP 토큰)",
   "viewer.btn.ai": "AI 에이전트",
   "viewer.btn.kbd": "화상 키보드",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "스트림 설정은 연결되면 적용됩니다.",
   "viewer.set.reset": "기본값으로 재설정",
   "viewer.set.done": "완료",
+
+  "viewer.monitor.title": "모니터 표시",
+  "viewer.monitor.primary": "기본",
+  "viewer.monitor.all": "모든 모니터",
+  "viewer.monitor.note": "이 호스트를 보는 모든 사람에게 선택한 모니터가 표시됩니다.",
+  "viewer.monitor.failed": "모니터를 전환하지 못했습니다: {error}",
 
   "viewer.keys.title": "키 조합 보내기",
   "viewer.keys.cadTitle": "호스트에 Ctrl+Alt+Del 보내기 (Windows 로그인 및 잠금 화면)",

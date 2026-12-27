@@ -397,6 +397,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   color: var(--muted);
   white-space: nowrap;
 }
+.keylist.monitors button[aria-checked="true"] { border-color: rgba(99, 102, 241, .6); background: rgba(99, 102, 241, .12); color: #fff; }
+.monitor-note { margin: 10px 2px 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
+.monitor-note.error { color: var(--err); }
 .pop.keys { width: 272px; max-height: calc(100vh - 90px); overflow-y: auto; }
 .key-sep { height: 1px; margin: 4px 0; background: rgba(30, 41, 59, .8); }
 .key-folder { border-radius: 8px; border: 1px solid rgba(30, 41, 59, .6); background: rgba(15, 23, 42, .25); }

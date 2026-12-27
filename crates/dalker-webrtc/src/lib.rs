@@ -18,6 +18,7 @@ pub mod clipboard;
 pub mod encoder;
 pub mod files;
 pub mod settings;
+mod video_track;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -41,7 +42,6 @@ use webrtc::ice::udp_network::UDPNetwork;
 use webrtc::ice_transport::ice_candidate_type::RTCIceCandidateType;
 use webrtc::ice_transport::ice_server::RTCIceServer;
 use webrtc::interceptor::registry::Registry;
-use webrtc::media::Sample;
 use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
@@ -49,8 +49,10 @@ use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::rtcp::payload_feedbacks::full_intra_request::FullIntraRequest;
 use webrtc::rtcp::payload_feedbacks::picture_loss_indication::PictureLossIndication;
 use webrtc::rtp_transceiver::rtp_codec::RTCRtpCodecCapability;
-use webrtc::track::track_local::track_local_static_sample::TrackLocalStaticSample;
+use webrtc::track::track_local::track_local_static_rtp::TrackLocalStaticRTP;
 use webrtc::track::track_local::TrackLocal;
+
+use video_track::VideoTrack;
 
 pub use clipboard::{ClipboardState, ClipboardWatch};
 pub use encoder::{ActiveEncoder, EncoderBackend, EncoderSettings};
@@ -75,6 +77,19 @@ pub enum ControlMessage {
     /// Answered once everything sent before it has been applied (an AI agent waits for its
     /// input to land before it looks at the screen).
     Flush(std::sync::mpsc::Sender<()>),
+    /// The host switched to another monitor (`None` = the primary one); `generation` counts
+    /// switches. Input queued before it still belongs to the old monitor; pointer input after
+    /// it waits for the new monitor's first frame. Sent by the agent, never by a viewer.
+    SwitchMonitor {
+        monitor: Option<String>,
+        generation: u64,
+    },
+    /// Input aimed at the picture of one monitor generation: what the viewer had on its screen,
+    /// or the screenshot an AI agent acts on. Dropped when another generation is streamed.
+    AimedInput {
+        event: InputEvent,
+        generation: u64,
+    },
 }
 
 /// Why the host ends a session. [`Session::end`] tells the viewer before it closes, so the
@@ -597,10 +612,10 @@ impl WebRtcEngine {
 
         // Video track. Added before applying the offer so it binds to the
         // browser's recvonly video transceiver.
-        let track = Arc::new(TrackLocalStaticSample::new(
+        let track = Arc::new(TrackLocalStaticRTP::new(
             RTCRtpCodecCapability {
                 mime_type: MIME_TYPE_H264.to_owned(),
-                clock_rate: 90_000,
+                clock_rate: video_track::CLOCK_RATE,
                 channels: 0,
                 sdp_fmtp_line:
                     "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"
@@ -642,6 +657,9 @@ impl WebRtcEngine {
 
         // The encoder the session uses, set by the encoder thread, for the viewer.
         let (active_tx, active_rx) = watch::channel::<Option<ActiveEncoder>>(None);
+        // The monitor generation being sent to the viewer, set by the encoder thread, for the
+        // viewer to tag its pointer input with.
+        let (shown_tx, shown_rx) = watch::channel::<Option<MonitorFrame>>(None);
 
         // Control DataChannel → input worker; host clipboard → viewer; stream settings.
         // The "files" channel carries file transfers.
@@ -654,8 +672,10 @@ impl WebRtcEngine {
             let host_settings = host_settings.clone();
             let last_request = Arc::clone(&last_request);
             let active_rx = active_rx.clone();
+            let shown_rx = shown_rx.clone();
             pc.on_data_channel(Box::new(move |dc| {
                 let active_rx = active_rx.clone();
+                let shown_rx = shown_rx.clone();
                 let control = control.clone();
                 let control_dc = Arc::clone(&control_dc);
                 let clipboard = clipboard.clone();
@@ -725,7 +745,15 @@ impl WebRtcEngine {
                         }
                         match serde_json::from_slice::<InputEvent>(&msg.data) {
                             Ok(ev) => {
-                                let _ = control.send((id, ControlMessage::Input(ev.sanitized())));
+                                let ev = ev.sanitized();
+                                let msg = match seen_generation(&msg.data) {
+                                    Some(generation) => ControlMessage::AimedInput {
+                                        event: ev,
+                                        generation,
+                                    },
+                                    None => ControlMessage::Input(ev),
+                                };
+                                let _ = control.send((id, msg));
                             }
                             Err(e) => tracing::debug!(session = id, "bad control message: {e}"),
                         }
@@ -733,9 +761,11 @@ impl WebRtcEngine {
                     }));
                     let dc2 = Arc::clone(&dc);
                     let active = active_rx.clone();
+                    let shown = shown_rx.clone();
                     dc.on_open(Box::new(move || {
                         Box::pin(async move {
                             tokio::spawn(forward_encoder(Arc::clone(&dc2), active));
+                            tokio::spawn(forward_monitor_frames(Arc::clone(&dc2), shown));
                             tokio::spawn(clipboard::forward_to_viewer(id, dc2, clipboard));
                         })
                     }));
@@ -887,9 +917,10 @@ impl WebRtcEngine {
                     id,
                     backend,
                     active_tx,
+                    shown_tx,
                     settings_rx,
                     frames,
-                    track,
+                    VideoTrack::new(track),
                     keyframe,
                     thread_stop,
                     runtime,
@@ -987,6 +1018,51 @@ async fn forward_encoder(
     }
 }
 
+/// The first frame sent of a monitor generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MonitorFrame {
+    generation: u64,
+    /// The RTP timestamp it was sent with.
+    rtp: u32,
+}
+
+/// Tells the viewer the monitor generation of the frames it is sent, now and whenever it
+/// changes: `{"type":"monitor_frame","generation":2,"rtp":1234}`. The message can overtake the
+/// frame, so the viewer tags its pointer input with the generation (see [`seen_generation`])
+/// only once it shows a frame with that RTP timestamp or a later one. Ends with the channel
+/// or the encoder thread.
+async fn forward_monitor_frames(
+    dc: Arc<RTCDataChannel>,
+    mut shown: watch::Receiver<Option<MonitorFrame>>,
+) {
+    loop {
+        let current = *shown.borrow_and_update();
+        if let Some(MonitorFrame { generation, rtp }) = current {
+            let msg = serde_json::json!({
+                "type": "monitor_frame", "generation": generation, "rtp": rtp
+            });
+            if dc.ready_state() != RTCDataChannelState::Open
+                || dc.send_text(msg.to_string()).await.is_err()
+            {
+                return;
+            }
+        }
+        if shown.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// The monitor generation a viewer's input event says it was aimed at: its `generation`
+/// field, that of the frame on the viewer's screen. `None` from viewers that don't send it.
+fn seen_generation(data: &[u8]) -> Option<u64> {
+    #[derive(serde::Deserialize)]
+    struct Seen {
+        generation: Option<u64>,
+    }
+    serde_json::from_slice::<Seen>(data).ok()?.generation
+}
+
 /// Blocks this thread until `frames` holds a new frame or `timeout` passes.
 ///
 /// Doesn't use the async runtime's timer: the runtime can be shutting down while the
@@ -1022,9 +1098,10 @@ fn encode_loop(
     id: SessionId,
     backend: encoder::EncoderBackend,
     active: watch::Sender<Option<ActiveEncoder>>,
+    shown: watch::Sender<Option<MonitorFrame>>,
     mut settings: watch::Receiver<EncoderSettings>,
     mut frames: FrameWatch,
-    track: Arc<TrackLocalStaticSample>,
+    mut track: VideoTrack,
     keyframe: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     runtime: tokio::runtime::Handle,
@@ -1038,6 +1115,7 @@ fn encode_loop(
     // A fresh subscriber treats the current value as already seen; start from it.
     let mut last_frame: Option<Arc<RawFrame>> = frames.borrow_and_update().clone();
     let mut encoded = 0u64;
+    let mut encoding: Option<u64> = None;
 
     while !stop.load(Ordering::Relaxed) {
         let changed = frames.has_changed().unwrap_or(false);
@@ -1061,17 +1139,29 @@ fn encode_loop(
         let due = changed || force_key || resettled || last_sent.elapsed() >= IDLE_REFRESH;
         if let (true, Some(frame)) = (due, last_frame.as_ref()) {
             last_encode = Some(Instant::now());
+            // A hardware encoder can hold pictures back. Start over with another monitor, so
+            // that what comes out from here on shows that one.
+            let generation = frame.source.generation;
+            if encoding
+                .replace(generation)
+                .is_some_and(|g| g != generation)
+            {
+                enc.restart();
+            }
             match enc.encode(frame) {
                 Ok(Some((bytes, _key))) => {
                     let now = Instant::now();
-                    let sample = Sample {
-                        data: Bytes::from(bytes),
-                        duration: now - last_sent,
-                        ..Default::default()
-                    };
+                    let sent = runtime.block_on(track.write(Bytes::from(bytes), now - last_sent));
                     last_sent = now;
-                    if let Err(e) = runtime.block_on(track.write_sample(&sample)) {
-                        tracing::debug!(session = id, "write_sample: {e}");
+                    match sent {
+                        // A frame that didn't go out isn't announced; the next one is.
+                        Ok(Some(rtp))
+                            if shown.borrow().map(|s| s.generation) != Some(generation) =>
+                        {
+                            shown.send_replace(Some(MonitorFrame { generation, rtp }));
+                        }
+                        Ok(_) => {}
+                        Err(e) => tracing::debug!(session = id, "send video: {e}"),
                     }
                     encoded += 1;
                 }
@@ -1100,6 +1190,18 @@ fn encode_loop(
 mod tests {
     use super::EndReason;
     use super::*;
+
+    #[test]
+    fn viewer_input_says_which_monitor_it_was_aimed_at() {
+        let tagged = br#"{"type":"mouse_move","x":0.5,"y":0.5,"generation":3}"#;
+        assert!(serde_json::from_slice::<InputEvent>(tagged).is_ok());
+        assert_eq!(seen_generation(tagged), Some(3));
+        assert_eq!(
+            seen_generation(br#"{"type":"mouse_move","x":0.5,"y":0.5}"#),
+            None
+        );
+        assert_eq!(seen_generation(br#"{"generation":"3"}"#), None);
+    }
 
     /// A STUN server on loopback that reports whatever address `ip` holds.
     async fn fake_stun(ip: Arc<std::sync::Mutex<std::net::IpAddr>>) -> u16 {

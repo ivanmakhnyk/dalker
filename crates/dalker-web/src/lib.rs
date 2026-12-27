@@ -44,8 +44,15 @@ pub trait SignalingHandler: Send + Sync + 'static {
     /// when `sign_in` does (sign-out, expiry, new password).
     fn handle_offer(&self, offer_sdp: String, sign_in: SignIn)
         -> BoxFuture<Result<String, String>>;
-    /// Arbitrary JSON shown by the UI (hostname, OS, capture backend...).
+    /// Arbitrary JSON shown by the UI (hostname, OS, capture backend...). `monitors` and
+    /// `monitor` list the monitors a viewer can choose from and the one streamed now.
     fn info(&self) -> serde_json::Value;
+    /// Streams the monitor called `id` (one of `info()["monitors"]`; `None` = the primary
+    /// one) to everyone watching.
+    fn select_monitor(&self, id: Option<String>) -> Result<(), String> {
+        let _ = id;
+        Err("this host can't show another monitor".into())
+    }
 }
 
 #[derive(RustEmbed)]
@@ -65,6 +72,12 @@ struct LoginRequest {
     /// The host's access password; there is no user name. Clients from before that still send
     /// one, which is ignored.
     password: String,
+}
+
+#[derive(Deserialize)]
+struct MonitorRequest {
+    /// `null` = the primary monitor.
+    id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -102,6 +115,7 @@ pub fn router_with(
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/info", get(info))
+        .route("/api/monitor", post(select_monitor))
         .route("/api/offer", post(offer))
         .route("/", get(index))
         .route("/{*path}", get(asset))
@@ -281,6 +295,20 @@ async fn info(State(state): State<AppState>, headers: HeaderMap) -> Response {
     Json(state.signaling.info()).into_response()
 }
 
+async fn select_monitor(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<MonitorRequest>,
+) -> Response {
+    if let Err(r) = require_auth(&state, &headers) {
+        return r;
+    }
+    match state.signaling.select_monitor(req.id) {
+        Ok(()) => Json(serde_json::json!({"ok": true})).into_response(),
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
 async fn offer(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -360,6 +388,12 @@ mod tests {
         }
         fn info(&self) -> serde_json::Value {
             serde_json::json!({"host": "test"})
+        }
+        fn select_monitor(&self, id: Option<String>) -> Result<(), String> {
+            match id.as_deref() {
+                None | Some("DP-1") => Ok(()),
+                Some(other) => Err(format!("no monitor called {other}")),
+            }
         }
     }
 
@@ -443,6 +477,38 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn choosing_a_monitor_needs_a_sign_in() {
+        let app = app();
+        let body = r#"{"id":"DP-1"}"#;
+        let r = app
+            .clone()
+            .oneshot(json_req("POST", "/api/monitor", body, None))
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+        let r = app
+            .clone()
+            .oneshot(json_req("POST", "/api/login", r#"{"password":"pw"}"#, None))
+            .await
+            .unwrap();
+        let cookie = r.headers()[header::SET_COOKIE].to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+        for (body, status) in [
+            (r#"{"id":"DP-1"}"#, StatusCode::OK),
+            (r#"{"id":null}"#, StatusCode::OK),
+            (r#"{"id":"HDMI-9"}"#, StatusCode::BAD_REQUEST),
+        ] {
+            let r = app
+                .clone()
+                .oneshot(json_req("POST", "/api/monitor", body, Some(&cookie)))
+                .await
+                .unwrap();
+            assert_eq!(r.status(), status, "{body}");
+        }
     }
 
     #[tokio::test]

@@ -102,6 +102,7 @@ Settings); a flag wins over the file, and the agent then doesn't follow the file
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `--capture native\|mock` | `native` | `mock` = synthetic test pattern, input drawn on it |
+| `--mock-monitors` | `1` | pretend monitors of the mock source (1–4), to try the viewer's monitor picker |
 | `--fps` (`DALKER_FPS`) | `30` | max frame rate (1–120) |
 | `--bitrate-kbps` (`DALKER_BITRATE_KBPS`) | `6000` | H.264 target bitrate in kbit/s, the most a viewer gets (250–100000) |
 | `--max-width` (`DALKER_MAX_WIDTH`) | `1920` | downscale wider screens; `0` = always native |
@@ -280,7 +281,7 @@ session at login; the installer starts it for whoever is signed in right away.
 
 | Piece | How |
 |-------|-----|
-| Capture | ScreenCaptureKit (`SCStream`) on the main display, at physical (Retina) resolution |
+| Capture | ScreenCaptureKit (`SCStream`) on the main display or the one a viewer picks, at physical (Retina) resolution; "all monitors" is one stream per display at its size in points, drawn side by side |
 | Input | `CGEventPost` at the HID level; Insert = Help, PrintScreen = F13, ScrollLock = F14 |
 | Border | four click-through AppKit windows above everything, on every Space, kept out of the stream |
 | Clipboard | `NSPasteboard` text |
@@ -549,6 +550,14 @@ Coordinates are normalized to the streamed image; keys are DOM `KeyboardEvent.co
 Clipboard text is split into parts of 8192 characters (`"more": true` on every part but the last).
 The host also sends `{"type":"clipboard_status","available":true,"backend":"windows"}` when the
 channel opens and whenever that changes.
+
+The host sends `{"type":"monitor_frame","generation":2,"rtp":1234}` when the channel opens and
+whenever the frames it streams come from another monitor choice (`generation` counts monitor
+switches). `rtp` is the RTP timestamp of that choice's first frame: the message can overtake the
+video, so the viewer waits until it shows that frame or a later one. It then adds the
+`"generation"` to its `mouse_move`, `mouse_button` and `wheel` messages. The host drops pointer
+input aimed at a generation it no longer streams, and drops all pointer input after a switch until
+the new monitor's first frame is out. Messages without `"generation"` are accepted.
 
 When the host ends a session it first sends `{"type":"session_end","reason":"..."}`, so the viewer
 can say why: `password_changed` (the access password was changed on the host; sign in again),

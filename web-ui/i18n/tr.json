@@ -13,6 +13,7 @@
   "viewer.grip": "Araç çubuğunu taşımak için sürükleyin · yerine koymak için çift tıklayın",
   "viewer.btn.status": "Bağlantı ayrıntıları",
   "viewer.btn.keys": "Ana bilgisayara tuş ve kısayol gönder",
+  "viewer.btn.monitor": "Hangi monitörün gösterileceğini seçin",
   "viewer.btn.aiTitle": "Yapay zekâ ajanları (MCP belirteçleri)",
   "viewer.btn.ai": "Yapay zekâ ajanları",
   "viewer.btn.kbd": "Ekran klavyesi",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Yayın ayarları bağlanınca uygulanır.",
   "viewer.set.reset": "Varsayılanlara dön",
   "viewer.set.done": "Tamam",
+
+  "viewer.monitor.title": "Monitörü göster",
+  "viewer.monitor.primary": "birincil",
+  "viewer.monitor.all": "Tüm monitörler",
+  "viewer.monitor.note": "Bu ana bilgisayarı izleyen herkes seçtiğiniz monitörü görür.",
+  "viewer.monitor.failed": "Monitör değiştirilemedi: {error}",
 
   "viewer.keys.title": "Tuş bileşimleri gönder",
   "viewer.keys.cadTitle": "Ana bilgisayara Ctrl+Alt+Del gönder (Windows oturum açma ve kilit ekranı)",

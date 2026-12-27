@@ -13,6 +13,7 @@
   "viewer.grip": "Arrastra para mover la barra · doble clic para devolverla a su sitio",
   "viewer.btn.status": "Detalles de la conexión",
   "viewer.btn.keys": "Enviar teclas y atajos al equipo remoto",
+  "viewer.btn.monitor": "Elegir qué monitor mostrar",
   "viewer.btn.aiTitle": "Agentes de IA (tokens MCP)",
   "viewer.btn.ai": "Agentes de IA",
   "viewer.btn.kbd": "Teclado en pantalla",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Los ajustes de transmisión se aplican al conectar.",
   "viewer.set.reset": "Restablecer",
   "viewer.set.done": "Listo",
+
+  "viewer.monitor.title": "Mostrar monitor",
+  "viewer.monitor.primary": "principal",
+  "viewer.monitor.all": "Todos los monitores",
+  "viewer.monitor.note": "Todos los que ven este equipo ven el monitor que elijas.",
+  "viewer.monitor.failed": "No se pudo cambiar de monitor: {error}",
 
   "viewer.keys.title": "Enviar combinaciones de teclas",
   "viewer.keys.cadTitle": "Enviar Ctrl+Alt+Supr al equipo remoto (inicio de sesión y bloqueo de Windows)",

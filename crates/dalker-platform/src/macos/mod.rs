@@ -11,6 +11,7 @@
 
 mod capture;
 mod clipboard;
+mod displays;
 pub mod files;
 mod input;
 mod main_thread;
@@ -18,8 +19,9 @@ mod menubar;
 mod overlay;
 pub mod permissions;
 
-pub use capture::SckCapturer;
+pub use capture::{all_monitors, SckCapturer};
 pub use clipboard::MacClipboard;
+pub use displays::monitors;
 pub use input::CgInjector;
 pub use main_thread::run_app;
 pub use menubar::{MenuBar, MenuBarConfig};

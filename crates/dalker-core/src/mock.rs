@@ -33,6 +33,8 @@ pub struct MockCapturer {
     next_deadline: Instant,
     frame_no: u64,
     pointer: Option<Arc<Mutex<PointerState>>>,
+    /// Drawn before the timer (which monitor this pretends to be).
+    label: Option<String>,
 }
 
 impl MockCapturer {
@@ -50,7 +52,15 @@ impl MockCapturer {
             next_deadline: now,
             frame_no: 0,
             pointer: None,
+            label: None,
         }
+    }
+
+    /// Draws `label` before the timer, so pretend monitors can be told apart. Only digits,
+    /// `A`-`Z` and `:.#-` are drawn (letters in upper case).
+    pub fn with_label(mut self, label: &str) -> Self {
+        self.label = Some(label.to_uppercase());
+        self
     }
 
     /// Links this capturer to `injector` so injected pointer events are drawn.
@@ -96,13 +106,16 @@ impl MockCapturer {
 
         // Timer text.
         let ms = t.as_millis();
-        let text = format!(
+        let mut text = format!(
             "{:02}:{:02}.{:03}  #{}",
             (ms / 60_000) % 100,
             (ms / 1000) % 60,
             ms % 1000,
             frame_no
         );
+        if let Some(label) = &self.label {
+            text = format!("{label}  {text}");
+        }
         let scale = (h / 90).max(2);
         let tw = text.len() * 6 * scale;
         fill_rect(
@@ -199,6 +212,7 @@ impl MockCapturer {
             format: PixelFormat::Bgra8,
             data: Bytes::from(buf),
             timestamp: t,
+            source: Default::default(),
         }
     }
 }

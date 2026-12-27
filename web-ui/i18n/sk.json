@@ -13,6 +13,7 @@
   "viewer.grip": "Potiahnutím presuniete panel · dvojklikom ho vrátite späť",
   "viewer.btn.status": "Podrobnosti pripojenia",
   "viewer.btn.keys": "Odoslať klávesy a skratky hostiteľovi",
+  "viewer.btn.monitor": "Vybrať, ktorý monitor zobraziť",
   "viewer.btn.aiTitle": "AI agenti (tokeny MCP)",
   "viewer.btn.ai": "AI agenti",
   "viewer.btn.kbd": "Klávesnica na obrazovke",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Nastavenia streamu sa prejavia po pripojení.",
   "viewer.set.reset": "Obnoviť predvolené",
   "viewer.set.done": "Hotovo",
+
+  "viewer.monitor.title": "Zobraziť monitor",
+  "viewer.monitor.primary": "hlavný",
+  "viewer.monitor.all": "Všetky monitory",
+  "viewer.monitor.note": "Všetci, ktorí sledujú tohto hostiteľa, uvidia vybraný monitor.",
+  "viewer.monitor.failed": "Monitor sa nepodarilo prepnúť: {error}",
 
   "viewer.keys.title": "Odoslať kombinácie klávesov",
   "viewer.keys.cadTitle": "Odoslať Ctrl+Alt+Del hostiteľovi (prihlásenie a uzamknutá obrazovka Windows)",

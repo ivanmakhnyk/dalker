@@ -27,6 +27,10 @@ let statusKey = "viewer.status.disconnected";
 let statusParams = {};
 let lastRtt = null;
 let hostEncoder = null; // the host's last "encoder" message: { name, hardware }
+// Which monitor the picture on the screen shows. Pointer input carries its generation, so the
+// host drops input aimed at a monitor it no longer streams.
+const frameGenerations = new FrameGenerations();
+const shownGeneration = () => frameGenerations.current(performance.now());
 let hintTimer = null;
 let hintFadeTimer = null;
 // Why the host ended the session: the reason of its "session_end" message, until the
@@ -132,6 +136,11 @@ async function pollLocked() {
   try {
     const now = await api("/api/info");
     showLocked(!!now.locked && !!dc && dc.readyState === "open");
+    if (JSON.stringify([now.monitors, now.monitor]) !== JSON.stringify([info.monitors, info.monitor])) {
+      info.monitors = now.monitors;
+      info.monitor = now.monitor;
+      renderMonitors();
+    }
   } catch (_) { /* transient; the connection state covers real failures */ }
 }
 
@@ -154,7 +163,7 @@ async function api(path, body) {
 
 // ---------------------------------------------------------------- toolbar
 
-const POPOVERS = { "pop-status": "btn-status", "pop-keys": "btn-keys", "pop-clip": "btn-clip", "pop-settings": "btn-settings", "pop-files": "btn-files" };
+const POPOVERS = { "pop-status": "btn-status", "pop-monitor": "btn-monitor", "pop-keys": "btn-keys", "pop-clip": "btn-clip", "pop-settings": "btn-settings", "pop-files": "btn-files" };
 
 function closePopover(id) {
   $(id).hidden = true;
@@ -170,6 +179,56 @@ function togglePopover(id) {
 
 $("btn-status").addEventListener("click", () => togglePopover("pop-status"));
 $("btn-keys").addEventListener("click", () => togglePopover("pop-keys"));
+$("btn-monitor").addEventListener("click", () => { togglePopover("pop-monitor"); renderMonitors(); });
+
+// ---------------------------------------------------------------- monitors
+//
+// A host with several monitors streams one at a time, the same one to every viewer; the host's
+// info lists them (`monitors`) and names the one streamed (`monitor`). Polled with the lock
+// state, so a switch made by another viewer or an AI agent shows here too.
+
+function renderMonitors() {
+  const monitors = Array.isArray(info.monitors) ? info.monitors : [];
+  $("btn-monitor").hidden = monitors.length < 2;
+  if (monitors.length < 2 && !$("pop-monitor").hidden) closePopover("pop-monitor");
+  const list = $("monitor-list");
+  list.replaceChildren();
+  for (const m of monitors) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.id = m.id;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(m.id === info.monitor));
+    const name = document.createElement("span");
+    name.textContent = m.id === "all" ? tr("viewer.monitor.all") : (m.name || m.id);
+    const size = document.createElement("kbd");
+    size.textContent = `${m.width}×${m.height}` + (m.primary ? ` · ${tr("viewer.monitor.primary")}` : "");
+    b.append(name, size);
+    list.append(b);
+  }
+}
+
+function noteMonitor(error) {
+  const note = $("monitor-note");
+  note.classList.toggle("error", !!error);
+  note.textContent = error ? tr("viewer.monitor.failed", { error }) : tr("viewer.monitor.note");
+}
+
+$("monitor-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.getAttribute("aria-checked") === "true") return;
+  try {
+    await api("/api/monitor", { id: b.dataset.id });
+    info.monitor = b.dataset.id;
+    noteMonitor(null);
+    renderMonitors();
+    closePopovers();
+    stage.focus({ preventScroll: true });
+  } catch (err) {
+    if (err.status === 401) { disconnect(); showLogin(tr("viewer.login.expired")); return; }
+    noteMonitor(err.message);
+  }
+});
 $("btn-clip").addEventListener("click", () => { togglePopover("pop-clip"); renderClip(); });
 $("btn-settings").addEventListener("click", () => { togglePopover("pop-settings"); renderSettings(); });
 
@@ -374,6 +433,7 @@ async function connect() {
   openFilesChannel();
 
   pc.ontrack = (ev) => {
+    frameGenerations.reset();
     video.srcObject = ev.streams[0] || new MediaStream([ev.track]);
     video.play().catch(() => {});
   };
@@ -513,6 +573,7 @@ function resetStats() {
   last = { bytes: 0, ts: 0, lost: 0, recv: 0 };
   lastRtt = null;
   hostEncoder = null;
+  frameGenerations.reset();
   for (const id of ["s-res", "s-fps", "s-bitrate", "s-rtt", "s-loss", "s-codec", "s-encoder", "s-route"]) {
     $(id).textContent = "–";
     $(id).className = "";
@@ -737,8 +798,21 @@ document.addEventListener("fullscreenchange", () => {
 
 let lastInputAt = Date.now(); // for "Prevent host sleep"
 const INPUT_TYPES = new Set(["mouse_move", "mouse_button", "wheel", "key", "text"]);
+if (video.requestVideoFrameCallback) {
+  const onFrame = (_, frame) => {
+    frameGenerations.present(frame.rtpTimestamp, performance.now());
+    shownGeneration();
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+}
+const POINTER_TYPES = new Set(["mouse_move", "mouse_button", "wheel"]);
 function send(msg) {
   if (!dc || dc.readyState !== "open") return;
+  if (POINTER_TYPES.has(msg.type)) {
+    if (msg.generation === undefined) msg = { ...msg, generation: shownGeneration() };
+    if (msg.generation === null) return; // no picture to point at yet
+  }
   dc.send(JSON.stringify(msg));
   if (INPUT_TYPES.has(msg.type)) lastInputAt = Date.now();
 }
@@ -843,7 +917,8 @@ function flushMove() {
 function queueMove(pos) {
   cursor = pos;
   if (!pendingMove) requestAnimationFrame(flushMove);
-  pendingMove = pos;
+  // The monitor pointed at is the one on the screen now, not when the message goes out.
+  pendingMove = { ...pos, generation: shownGeneration() };
 }
 
 // Touch gesture state (separated from mouse/pen so desktop behavior is untouched).
@@ -1365,6 +1440,8 @@ function onHostMessage(data) {
       sendStreamSettings();
     }
     renderSettings();
+  } else if (msg.type === "monitor_frame") {
+    frameGenerations.announce(msg.generation, msg.rtp, performance.now());
   } else if (msg.type === "encoder") {
     hostEncoder = { name: String(msg.name || ""), hardware: !!msg.hardware };
     renderEncoder();
@@ -2259,6 +2336,7 @@ async function start() {
   $("s-system").textContent = [info.os, info.capture].filter(Boolean).join(" · ") || "–";
   $("s-version").textContent = info.version ? `Dalker ${info.version}` : "–";
   renderKeysMenu();
+  renderMonitors();
   $("set-version").textContent = info.version ? `v${info.version}` : "";
   $("btn-files").hidden = !info.files;
   renderSettings();
@@ -2290,6 +2368,7 @@ I18N.onChange(() => {
   if (fileHost.browsing) renderBrowser();
   $("btn-fullscreen").title = tr(document.fullscreenElement ? "viewer.btn.exitFullscreen" : "viewer.btn.fullscreen");
   renderKeysMenu();
+  renderMonitors();
 });
 renderLanguagePicker();
 

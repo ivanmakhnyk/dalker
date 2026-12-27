@@ -13,6 +13,7 @@
   "viewer.grip": "Træk for at flytte værktøjslinjen · dobbeltklik for at sætte den tilbage",
   "viewer.btn.status": "Forbindelsesdetaljer",
   "viewer.btn.keys": "Send taster og genveje til værten",
+  "viewer.btn.monitor": "Vælg hvilken skærm der vises",
   "viewer.btn.aiTitle": "AI-agenter (MCP-tokens)",
   "viewer.btn.ai": "AI-agenter",
   "viewer.btn.kbd": "Skærmtastatur",
@@ -227,6 +228,12 @@
   "viewer.set.whenConnected": "Streamindstillinger gælder, når du er forbundet.",
   "viewer.set.reset": "Nulstil til standard",
   "viewer.set.done": "Færdig",
+
+  "viewer.monitor.title": "Vis skærm",
+  "viewer.monitor.primary": "primær",
+  "viewer.monitor.all": "Alle skærme",
+  "viewer.monitor.note": "Alle, der ser denne vært, ser den skærm, du vælger.",
+  "viewer.monitor.failed": "Kunne ikke skifte skærm: {error}",
 
   "viewer.keys.title": "Send tastekombinationer",
   "viewer.keys.cadTitle": "Send Ctrl+Alt+Del til værten (Windows-logon og låseskærm)",

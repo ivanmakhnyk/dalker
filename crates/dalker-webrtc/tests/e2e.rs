@@ -132,10 +132,14 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
     let (frame_tx, _) = watch::channel::<Option<Arc<RawFrame>>>(None);
     let frames = frame_tx.subscribe();
     let tx = frame_tx.clone();
+    // The monitor generation captured; the test switches it.
+    let captured = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let generation = Arc::clone(&captured);
     std::thread::spawn(move || {
         let mut cap = MockCapturer::new(640, 360, 30);
         while tx.receiver_count() > 0 {
-            if let Ok(Some(f)) = cap.next_frame(Duration::from_millis(100)) {
+            if let Ok(Some(mut f)) = cap.next_frame(Duration::from_millis(100)) {
+                f.source.generation = generation.load(std::sync::atomic::Ordering::SeqCst);
                 tx.send_replace(Some(Arc::new(f)));
             }
         }
@@ -195,10 +199,14 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
     let (msg_tx, mut msg_rx) = mpsc::unbounded_channel::<serde_json::Value>();
     // The encoder message comes whenever the encoder starts, so it has its own queue.
     let (enc_tx, mut enc_rx) = mpsc::unbounded_channel::<serde_json::Value>();
+    // So does the monitor generation of the frames sent.
+    let (mon_tx, mut mon_rx) = mpsc::unbounded_channel::<serde_json::Value>();
     dc.on_message(Box::new(move |m| {
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&m.data) {
             let _ = if v["type"] == "encoder" {
                 enc_tx.send(v)
+            } else if v["type"] == "monitor_frame" {
+                mon_tx.send(v)
             } else {
                 msg_tx.send(v)
             };
@@ -207,11 +215,18 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
     }));
 
     let (rtp_tx, mut rtp_rx) = mpsc::unbounded_channel::<(String, usize)>();
+    // The RTP timestamps of the frames received.
+    let (ts_tx, mut ts_rx) = watch::channel(std::collections::BTreeSet::<u32>::new());
+    let ts_tx = Arc::new(ts_tx);
     client.on_track(Box::new(move |track, _, _| {
         let rtp_tx = rtp_tx.clone();
+        let ts_tx = Arc::clone(&ts_tx);
         let mime = track.codec().capability.mime_type.clone();
         tokio::spawn(async move {
             while let Ok((pkt, _)) = track.read_rtp().await {
+                ts_tx.send_modify(|ts| {
+                    ts.insert(pkt.header.timestamp);
+                });
                 if rtp_tx.send((mime.clone(), pkt.payload.len())).is_err() {
                     break;
                 }
@@ -279,6 +294,29 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
         enc,
         serde_json::json!({"type": "encoder", "name": "OpenH264", "hardware": false})
     );
+    // ...and which monitor generation its frames show, to tag its pointer input with.
+    let shown = timeout(Duration::from_secs(5), mon_rx.recv())
+        .await
+        .expect("monitor_frame message")
+        .unwrap();
+    assert_eq!(shown["generation"], 0, "{shown}");
+    let first = shown["rtp"].as_u64().expect("an RTP timestamp") as u32;
+    // After a switch, it is told the timestamp of the new monitor's first frame.
+    captured.store(1, std::sync::atomic::Ordering::SeqCst);
+    let shown = timeout(Duration::from_secs(5), mon_rx.recv())
+        .await
+        .expect("monitor_frame message")
+        .unwrap();
+    assert_eq!(shown["generation"], 1, "{shown}");
+    let second = shown["rtp"].as_u64().expect("an RTP timestamp") as u32;
+    assert!(second.wrapping_sub(first) as i32 > 0, "{first} {second}");
+    timeout(
+        Duration::from_secs(5),
+        ts_rx.wait_for(|ts| ts.contains(&second)),
+    )
+    .await
+    .expect("the frame with that timestamp")
+    .unwrap();
     dc.send_text(
         r#"{"type":"mouse_button","button":"left","down":true,"x":0.25,"y":2.0}"#.to_string(),
     )
@@ -312,6 +350,23 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
         .unwrap();
     assert!(
         matches!(second, ControlMessage::Input(InputEvent::Key { ref code, down: true }) if code == "KeyA")
+    );
+    dc.send_text(r#"{"type":"mouse_move","x":0.5,"y":0.5,"generation":0}"#.to_string())
+        .await
+        .unwrap();
+    let (_, tagged) = timeout(Duration::from_secs(5), control_rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(
+            tagged,
+            ControlMessage::AimedInput {
+                event: InputEvent::MouseMove { .. },
+                generation: 0
+            }
+        ),
+        "{tagged:?}"
     );
 
     // Clipboard: the status comes first, then host changes; viewer text reaches the agent

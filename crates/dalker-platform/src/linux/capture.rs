@@ -2,9 +2,11 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use dalker_core::{
-    CaptureError, DisplayInfo, PixelFormat, PlatformError, RawFrame, ScreenCapturer,
+    CaptureError, DisplayInfo, MonitorInfo, PixelFormat, PlatformError, RawFrame, ScreenCapturer,
+    ALL_MONITORS,
 };
 use x11rb::connection::Connection;
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::shm::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder, Window};
 use x11rb::rust_connection::RustConnection;
@@ -13,13 +15,19 @@ const DEFAULT_MAX_FPS: u32 = 30;
 /// How often to poll the root window size for xrandr changes.
 const GEOMETRY_CHECK: Duration = Duration::from_secs(1);
 
-/// Captures the whole X11 root window (all monitors of the X screen).
+/// Captures one monitor of the X screen (the primary one unless another is chosen), or the
+/// whole root window: all monitors, or the X screen of a server without RandR 1.5.
 ///
 /// X11 has no cheap "something changed" signal without the DAMAGE extension,
 /// so this backend polls at a fixed rate (default 30 FPS).
 pub struct X11Capturer {
     conn: RustConnection,
     root: Window,
+    /// Size of the root window, which changes when monitors are added or rearranged.
+    root_size: (u16, u16),
+    /// The captured part of the root window.
+    x: i16,
+    y: i16,
     width: u16,
     height: u16,
     shm: Option<ShmSegment>,
@@ -27,6 +35,114 @@ pub struct X11Capturer {
     frame_interval: Duration,
     next_deadline: Instant,
     last_geometry_check: Instant,
+}
+
+/// The monitors of the X screen through RandR 1.5 (`GetMonitors`), named by output
+/// (`HDMI-1`), in root window coordinates.
+fn monitors_of(conn: &RustConnection, root: Window) -> Result<Vec<MonitorInfo>, String> {
+    let reply = conn
+        .randr_get_monitors(root, true)
+        .map_err(|e| e.to_string())?
+        .reply()
+        .map_err(|e| e.to_string())?;
+    let mut list = Vec::with_capacity(reply.monitors.len());
+    for m in reply.monitors {
+        let name = conn
+            .get_atom_name(m.name)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| String::from_utf8_lossy(&r.name).into_owned())
+            .unwrap_or_else(|| format!("Monitor {}", list.len() + 1));
+        list.push(MonitorInfo {
+            id: name.clone(),
+            name,
+            x: m.x as i32,
+            y: m.y as i32,
+            width: m.width as u32,
+            height: m.height as u32,
+            primary: m.primary,
+        });
+    }
+    // Without a primary monitor, the one at the top left is the main one.
+    if !list.iter().any(|m| m.primary) {
+        if let Some(m) = list.iter_mut().min_by_key(|m| (m.y, m.x)) {
+            m.primary = true;
+        }
+    }
+    list.sort_by_key(|m| (m.x, m.y));
+    Ok(list)
+}
+
+/// The monitors of the X screen on `$DISPLAY`. Empty when there is no X server or it has no
+/// RandR 1.5 (then the whole screen is captured).
+pub fn monitors() -> Vec<MonitorInfo> {
+    let Ok((conn, screen)) = x11rb::connect(None) else {
+        return Vec::new();
+    };
+    let root = conn.setup().roots[screen].root;
+    monitors_of(&conn, root).unwrap_or_else(|e| {
+        tracing::debug!("RandR monitors: {e}");
+        Vec::new()
+    })
+}
+
+/// The part of the root window to capture for `monitor`: `(x, y, width, height)`. `None`
+/// asks for the primary monitor; [`ALL_MONITORS`], a server without RandR, or no monitor at
+/// all mean the whole root window.
+fn capture_area(
+    monitors: &[MonitorInfo],
+    monitor: Option<&str>,
+    root: (u16, u16),
+) -> (i16, i16, u16, u16) {
+    let whole = (0, 0, root.0, root.1);
+    if monitor == Some(ALL_MONITORS) {
+        return whole;
+    }
+    if let (Some(id), false) = (
+        monitor,
+        monitors.iter().any(|m| Some(m.id.as_str()) == monitor),
+    ) {
+        tracing::warn!(
+            monitor = id,
+            "monitor not connected; capturing the primary one"
+        );
+    }
+    match MonitorInfo::pick(monitors, monitor) {
+        Some(m) => {
+            // Clipped to the root window, which a monitor can stick out of while it changes.
+            let x = m.x.clamp(0, root.0 as i32);
+            let y = m.y.clamp(0, root.1 as i32);
+            let w = (m.width as i32).min(root.0 as i32 - x).max(0);
+            let h = (m.height as i32).min(root.1 as i32 - y).max(0);
+            if w == 0 || h == 0 {
+                return whole;
+            }
+            (x as i16, y as i16, w as u16, h as u16)
+        }
+        None => whole,
+    }
+}
+
+/// Where the captured part of the X screen lies on it, for the pointer, which X spans over
+/// the whole screen. `None` without RandR monitors (then the whole screen is captured, and
+/// the pointer device spans just that).
+pub(super) fn x11_layout(
+    conn: &RustConnection,
+    root: Window,
+    monitor: Option<&str>,
+) -> Option<super::gnome::MonitorLayout> {
+    let geom = conn.get_geometry(root).ok()?.reply().ok()?;
+    let monitors = monitors_of(conn, root).ok().filter(|m| !m.is_empty())?;
+    let (x, y, width, height) = capture_area(&monitors, monitor, (geom.width, geom.height));
+    Some(super::gnome::MonitorLayout {
+        x: x as u32,
+        y: y as u32,
+        width: width as u32,
+        height: height as u32,
+        desktop_width: geom.width as u32,
+        desktop_height: geom.height as u32,
+        inset: 0,
+    })
 }
 
 /// A SysV shared-memory segment attached to both us and the X server.
@@ -44,8 +160,9 @@ fn backend<E: std::fmt::Display>(ctx: &'static str) -> impl FnOnce(E) -> Capture
 }
 
 impl X11Capturer {
-    /// Connects to `$DISPLAY` and prepares capture of the default screen.
-    pub fn new() -> Result<Self, PlatformError> {
+    /// Connects to `$DISPLAY` and prepares capture of `monitor` on the default screen (see
+    /// [`monitors`]; `None` = the primary one, [`ALL_MONITORS`] = the whole screen).
+    pub fn new(monitor: Option<&str>) -> Result<Self, PlatformError> {
         if super::is_wayland_session() {
             tracing::warn!(
                 "Wayland session detected: X11 capture will only see XWayland windows. \
@@ -86,11 +203,20 @@ impl X11Capturer {
             .reply()
             .map_err(backend("GetGeometry"))?;
 
+        let root_size = (geom.width, geom.height);
+        let monitors = monitors_of(&conn, root).unwrap_or_else(|e| {
+            tracing::debug!("no RandR monitors ({e}); capturing the whole screen");
+            Vec::new()
+        });
+        let (x, y, width, height) = capture_area(&monitors, monitor, root_size);
         let mut cap = Self {
             conn,
             root,
-            width: geom.width,
-            height: geom.height,
+            root_size,
+            x,
+            y,
+            width,
+            height,
             shm: None,
             start: Instant::now(),
             frame_interval: Duration::from_secs(1) / DEFAULT_MAX_FPS,
@@ -102,9 +228,12 @@ impl X11Capturer {
             Err(e) => tracing::warn!("MIT-SHM unavailable, falling back to GetImage (slower): {e}"),
         }
         tracing::info!(
+            x = cap.x,
+            y = cap.y,
             width = cap.width,
             height = cap.height,
             shm = cap.shm.is_some(),
+            monitor = monitor.unwrap_or("primary"),
             "X11 capture started"
         );
         Ok(cap)
@@ -190,10 +319,11 @@ impl X11Capturer {
             .map_err(backend("GetGeometry"))?
             .reply()
             .map_err(backend("GetGeometry"))?;
-        if geom.width != self.width || geom.height != self.height {
+        // Monitors added, removed or rearranged: find the monitor's place again.
+        if (geom.width, geom.height) != self.root_size {
             return Err(CaptureError::Lost(format!(
                 "screen resized {}x{} -> {}x{}",
-                self.width, self.height, geom.width, geom.height
+                self.root_size.0, self.root_size.1, geom.width, geom.height
             )));
         }
         Ok(())
@@ -205,8 +335,8 @@ impl X11Capturer {
             self.conn
                 .shm_get_image(
                     self.root,
-                    0,
-                    0,
+                    self.x,
+                    self.y,
                     w,
                     h,
                     !0,
@@ -223,7 +353,7 @@ impl X11Capturer {
         } else {
             let reply = self
                 .conn
-                .get_image(ImageFormat::Z_PIXMAP, self.root, 0, 0, w, h, !0)
+                .get_image(ImageFormat::Z_PIXMAP, self.root, self.x, self.y, w, h, !0)
                 .map_err(backend("GetImage"))?
                 .reply()
                 .map_err(backend("GetImage"))?;
@@ -284,6 +414,54 @@ impl ScreenCapturer for X11Capturer {
             format: PixelFormat::Bgra8,
             data: Bytes::from(data),
             timestamp: self.start.elapsed(),
+            source: Default::default(),
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn monitor(id: &str, x: i32, width: u32, primary: bool) -> MonitorInfo {
+        MonitorInfo {
+            id: id.into(),
+            name: id.into(),
+            x,
+            y: 0,
+            width,
+            height: 1080,
+            primary,
+        }
+    }
+
+    #[test]
+    fn the_capture_area_follows_the_chosen_monitor() {
+        let all = [
+            monitor("DP-1", 0, 1920, false),
+            monitor("HDMI-1", 1920, 2560, true),
+        ];
+        let root = (4480, 1440);
+        assert_eq!(capture_area(&all, None, root), (1920, 0, 2560, 1080));
+        assert_eq!(capture_area(&all, Some("DP-1"), root), (0, 0, 1920, 1080));
+        assert_eq!(
+            capture_area(&all, Some(ALL_MONITORS), root),
+            (0, 0, 4480, 1440)
+        );
+        assert_eq!(
+            capture_area(&all, Some("gone"), root),
+            (1920, 0, 2560, 1080),
+            "an unplugged monitor falls back to the primary one"
+        );
+        assert_eq!(
+            capture_area(&[], None, root),
+            (0, 0, 4480, 1440),
+            "no RandR"
+        );
+        // A monitor sticking out of a root window that hasn't grown yet is clipped.
+        assert_eq!(
+            capture_area(&all, Some("HDMI-1"), (4000, 1080)),
+            (1920, 0, 2080, 1080)
+        );
     }
 }
