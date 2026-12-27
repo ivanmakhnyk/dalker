@@ -255,6 +255,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .view-only-badge[hidden] { display: none; }
 .view-only-badge svg { width: 14px; height: 14px; }
 body.view-only #stage, body.view-only video { cursor: default; }
+/* Nothing to type into the host while watching. */
+body.view-only #hint { display: none; }
 
 /* While disconnected the session group may still show the AI agents button alone. */
 .group.disconnected .session-only { display: none; }
