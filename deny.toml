@@ -37,6 +37,13 @@ ignore = [
     # webrtc 0.17, which can't move to 0.7; DTLS uses it for the handshake's ECDHE/ECDSA. Goes
     # away with webrtc 1.x (#69).
     { id = "RUSTSEC-2026-0387", reason = "pinned by webrtc 0.17's dtls (#69)" },
+    # curve25519-dalek 4 (wrong results in its AVX-512 backend). 4.1.3 builds that backend only
+    # on nightly Rust, and the x25519-dalek code that webrtc 0.17's dtls uses is not affected.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 on nightly only; pinned by webrtc 0.17's dtls (#69)" },
+    # zbus 5 (a message with an unknown header field ends the D-Bus connection). This one does
+    # affect Linux hosts: a program that may send Dalker messages on the bus can cut it off from
+    # D-Bus. Fixed only in zbus 6, which has no zbus::blocking (#89).
+    { id = "RUSTSEC-2026-0724", reason = "fixed only in zbus 6 (#89)" },
     # Unmaintained, no known vulnerability: pin-utils (webrtc-util via nix 0.26),
     # proc-macro-error (gtk-rs 0.18 macros for the Linux settings window), and the zbus 5
     # helper crates (#89).
