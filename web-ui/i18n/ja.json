@@ -4,6 +4,7 @@
   "language.autoSystem": "システムの言語",
   "language.saveFailed": "言語を保存できませんでした: {error}",
 
+  "viewer.monitor.confirm": "選択したモニターを確認しました — ポインターを有効にする",
   "viewer.stage": "リモート画面。クリックして操作します。",
   "viewer.locked.title": "ホストはロックされています。",
   "viewer.locked.body": "ここをクリックするか、キーを押すか、Ctrl+Alt+Del を使ってサインイン画面を表示します。",

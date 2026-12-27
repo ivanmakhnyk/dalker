@@ -4,6 +4,7 @@
   "language.autoSystem": "Jazyk systému",
   "language.saveFailed": "Jazyk se nepodařilo uložit: {error}",
 
+  "viewer.monitor.confirm": "Vidím vybraný monitor — povolit ukazatel",
   "viewer.stage": "Vzdálená obrazovka. Klikněte pro ovládání.",
   "viewer.locked.title": "Hostitel je zamčený.",
   "viewer.locked.body": "Klikněte sem, stiskněte klávesu nebo použijte Ctrl+Alt+Del pro zobrazení přihlašovací obrazovky.",

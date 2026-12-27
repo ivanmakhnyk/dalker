@@ -4,6 +4,7 @@
   "language.autoSystem": "系統語言",
   "language.saveFailed": "無法儲存語言：{error}",
 
+  "viewer.monitor.confirm": "已看到選取的螢幕 — 啟用指標",
   "viewer.stage": "遠端螢幕。按一下即可控制。",
   "viewer.locked.title": "主機已鎖定。",
   "viewer.locked.body": "按一下這裡、按任意鍵或使用 Ctrl+Alt+Del 以顯示登入畫面。",

@@ -4,6 +4,7 @@
   "language.autoSystem": "Taal van het systeem",
   "language.saveFailed": "De taal kon niet worden opgeslagen: {error}",
 
+  "viewer.monitor.confirm": "Ik zie het geselecteerde beeldscherm — aanwijzer inschakelen",
   "viewer.stage": "Extern scherm. Klik om het te bedienen.",
   "viewer.locked.title": "De host is vergrendeld.",
   "viewer.locked.body": "Klik hier, druk op een toets of gebruik Ctrl+Alt+Del om het aanmeldscherm te tonen.",

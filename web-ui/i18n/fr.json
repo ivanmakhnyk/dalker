@@ -4,6 +4,7 @@
   "language.autoSystem": "Langue du système",
   "language.saveFailed": "Impossible d’enregistrer la langue : {error}",
 
+  "viewer.monitor.confirm": "Je vois l’écran sélectionné — activer le pointeur",
   "viewer.stage": "Écran distant. Cliquez pour en prendre le contrôle.",
   "viewer.locked.title": "L’hôte est verrouillé.",
   "viewer.locked.body": "Cliquez ici, appuyez sur une touche ou utilisez Ctrl+Alt+Suppr pour afficher l’écran de connexion.",

@@ -4,6 +4,7 @@
   "language.autoSystem": "A rendszer nyelve",
   "language.saveFailed": "A nyelvet nem sikerült menteni: {error}",
 
+  "viewer.monitor.confirm": "Látom a kiválasztott monitort — mutató engedélyezése",
   "viewer.stage": "Távoli képernyő. Kattintson a vezérléshez.",
   "viewer.locked.title": "A gazdagép zárolva van.",
   "viewer.locked.body": "Kattintson ide, nyomjon meg egy billentyűt, vagy használja a Ctrl+Alt+Del kombinációt a bejelentkezési képernyő megjelenítéséhez.",

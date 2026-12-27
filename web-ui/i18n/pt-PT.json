@@ -4,6 +4,7 @@
   "language.autoSystem": "Idioma do sistema",
   "language.saveFailed": "Não foi possível guardar o idioma: {error}",
 
+  "viewer.monitor.confirm": "Vejo o monitor selecionado — ativar o ponteiro",
   "viewer.stage": "Ecrã remoto. Clique para controlar.",
   "viewer.locked.title": "O host está bloqueado.",
   "viewer.locked.body": "Clique aqui, prima uma tecla ou use Ctrl+Alt+Del para mostrar o ecrã de início de sessão.",

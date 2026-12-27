@@ -4,6 +4,7 @@
   "language.autoSystem": "Systemets språk",
   "language.saveFailed": "Språket kunne ikke lagres: {error}",
 
+  "viewer.monitor.confirm": "Jeg ser den valgte skjermen — aktiver pekeren",
   "viewer.stage": "Ekstern skjerm. Klikk for å styre.",
   "viewer.locked.title": "Verten er låst.",
   "viewer.locked.body": "Klikk her, trykk på en tast eller bruk Ctrl+Alt+Del for å vise påloggingsskjermen.",

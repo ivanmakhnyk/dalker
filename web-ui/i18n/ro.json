@@ -4,6 +4,7 @@
   "language.autoSystem": "Limba sistemului",
   "language.saveFailed": "Limba nu a putut fi salvată: {error}",
 
+  "viewer.monitor.confirm": "Văd monitorul selectat — activează indicatorul",
   "viewer.stage": "Ecran la distanță. Faceți clic pentru a-l controla.",
   "viewer.locked.title": "Gazda este blocată.",
   "viewer.locked.body": "Faceți clic aici, apăsați o tastă sau folosiți Ctrl+Alt+Del pentru a afișa ecranul de conectare.",

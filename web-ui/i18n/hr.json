@@ -4,6 +4,7 @@
   "language.autoSystem": "Jezik sustava",
   "language.saveFailed": "Jezik nije moguće spremiti: {error}",
 
+  "viewer.monitor.confirm": "Vidim odabrani monitor — omogući pokazivač",
   "viewer.stage": "Udaljeni zaslon. Kliknite za upravljanje.",
   "viewer.locked.title": "Domaćin je zaključan.",
   "viewer.locked.body": "Kliknite ovdje, pritisnite tipku ili upotrijebite Ctrl+Alt+Del za prikaz zaslona za prijavu.",

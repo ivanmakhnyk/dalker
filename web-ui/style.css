@@ -847,6 +847,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 #touch-cursor[hidden] { display: none; }
 
+#confirm-monitor,
 #zoom-reset {
   position: absolute;
   right: 12px;
@@ -860,6 +861,15 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   font-size: 12px;
   font-family: var(--mono);
   box-shadow: 0 8px 20px rgba(0, 0, 0, .6);
+}
+#confirm-monitor {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  padding: 10px 16px;
+  cursor: pointer;
 }
 #zoom-reset[hidden] { display: none; }
 

@@ -4,6 +4,7 @@
   "language.autoSystem": "Sistemos kalba",
   "language.saveFailed": "Nepavyko išsaugoti kalbos: {error}",
 
+  "viewer.monitor.confirm": "Matau pasirinktą monitorių — įjungti žymeklį",
   "viewer.stage": "Nuotolinis ekranas. Spustelėkite, kad valdytumėte.",
   "viewer.locked.title": "Pagrindinis kompiuteris užrakintas.",
   "viewer.locked.body": "Spustelėkite čia, paspauskite klavišą arba naudokite Ctrl+Alt+Del, kad būtų parodytas prisijungimo ekranas.",

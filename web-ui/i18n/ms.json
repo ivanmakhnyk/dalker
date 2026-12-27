@@ -4,6 +4,7 @@
   "language.autoSystem": "Bahasa sistem",
   "language.saveFailed": "Bahasa tidak dapat disimpan: {error}",
 
+  "viewer.monitor.confirm": "Saya nampak monitor yang dipilih — aktifkan penuding",
   "viewer.stage": "Skrin jauh. Klik untuk mengawal.",
   "viewer.locked.title": "Hos dikunci.",
   "viewer.locked.body": "Klik di sini, tekan sebarang kekunci atau gunakan Ctrl+Alt+Del untuk memaparkan skrin log masuk.",

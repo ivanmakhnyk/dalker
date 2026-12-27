@@ -4,6 +4,7 @@
   "language.autoSystem": "ภาษาของระบบ",
   "language.saveFailed": "บันทึกภาษาไม่ได้: {error}",
 
+  "viewer.monitor.confirm": "ฉันเห็นจอภาพที่เลือกแล้ว — เปิดใช้ตัวชี้",
   "viewer.stage": "หน้าจอระยะไกล คลิกเพื่อควบคุม",
   "viewer.locked.title": "โฮสต์ถูกล็อกอยู่",
   "viewer.locked.body": "คลิกที่นี่ กดแป้นใดก็ได้ หรือใช้ Ctrl+Alt+Del เพื่อแสดงหน้าจอลงชื่อเข้าใช้",

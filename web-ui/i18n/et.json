@@ -4,6 +4,7 @@
   "language.autoSystem": "Süsteemi keel",
   "language.saveFailed": "Keelt ei õnnestunud salvestada: {error}",
 
+  "viewer.monitor.confirm": "Näen valitud monitori — luba kursor",
   "viewer.stage": "Kaugekraan. Klõpsake juhtimiseks.",
   "viewer.locked.title": "Host on lukus.",
   "viewer.locked.body": "Klõpsake siin, vajutage klahvi või kasutage Ctrl+Alt+Del, et kuvada sisselogimiskuva.",

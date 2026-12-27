@@ -4,6 +4,7 @@
   "language.autoSystem": "Sistēmas valoda",
   "language.saveFailed": "Valodu neizdevās saglabāt: {error}",
 
+  "viewer.monitor.confirm": "Redzu atlasīto monitoru — iespējot rādītāju",
   "viewer.stage": "Attālais ekrāns. Noklikšķiniet, lai vadītu.",
   "viewer.locked.title": "Resursdators ir bloķēts.",
   "viewer.locked.body": "Noklikšķiniet šeit, nospiediet taustiņu vai izmantojiet Ctrl+Alt+Del, lai parādītu pieteikšanās ekrānu.",
