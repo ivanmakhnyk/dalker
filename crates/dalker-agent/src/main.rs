@@ -100,7 +100,23 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    if let Some(Command::SetPassword { password, config }) = &cli.command {
+    if let Some(Command::SetPassword {
+        password,
+        view_only,
+        remove_view_only,
+        config,
+    }) = &cli.command
+    {
+        let path = config.clone().unwrap_or_else(|| config_path.clone());
+        if *remove_view_only {
+            anyhow::ensure!(password.is_none(), "--remove-view-only takes no password");
+            if cli::remove_config_value(&path, settings::KEY_VIEW_PASSWORD_HASH)? {
+                println!("view-only password removed from {}", path.display());
+            } else {
+                println!("no view-only password in {}", path.display());
+            }
+            return Ok(());
+        }
         let password = match password {
             Some(p) => p.clone(),
             None => cli::read_password_from_stdin("set-password")?,
@@ -108,13 +124,28 @@ fn main() -> Result<()> {
         // The same rule as the settings window, whichever way the password came in.
         settings::check_new_password(&password, &password, settings::MIN_PASSWORD_LEN)
             .map_err(anyhow::Error::msg)?;
-        let path = config.clone().unwrap_or_else(|| config_path.clone());
-        cli::write_config_value(
-            &path,
-            "DALKER_PASSWORD_HASH",
-            &dalker_web::hash_password(&password)?,
-        )?;
-        println!("password updated in {}", path.display());
+        let text = settings::store::read_file(&path).unwrap_or_default();
+        let other = if *view_only {
+            settings::KEY_PASSWORD_HASH
+        } else {
+            settings::KEY_VIEW_PASSWORD_HASH
+        };
+        anyhow::ensure!(
+            !settings::password_matches(&text, other, &password),
+            "{}",
+            settings::SAME_PASSWORDS
+        );
+        let key = if *view_only {
+            settings::KEY_VIEW_PASSWORD_HASH
+        } else {
+            settings::KEY_PASSWORD_HASH
+        };
+        cli::write_config_value(&path, key, &dalker_web::hash_password(&password)?)?;
+        if *view_only {
+            println!("view-only password updated in {}", path.display());
+        } else {
+            println!("password updated in {}", path.display());
+        }
         return Ok(());
     }
 
@@ -160,6 +191,11 @@ fn main() -> Result<()> {
         };
         println!("certificate: {}", id.cert_path.display());
         println!("SHA-256 fingerprint: {}", id.fingerprint);
+        if *renew {
+            println!("Restart Dalker to serve the new certificate.");
+        } else if cli.tls == OnOff::On && cli.web == OnOff::On {
+            report_served_certificate(cli.bind, &id.fingerprint);
+        }
         return Ok(());
     }
 
@@ -268,6 +304,41 @@ fn local_data_dir() -> Option<std::path::PathBuf> {
             .map(|h| std::path::PathBuf::from(h).join("Library/Logs/Dalker"));
     }
     std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Dalker"))
+}
+
+/// Says which certificate the agent running on this computer serves on `bind`, when that is
+/// not the one `dalkerd tls-cert` found: on Linux, an agent made for a GNOME on Wayland session
+/// runs as the desktop user and can have one of its own. Browsers show the served one.
+fn report_served_certificate(bind: std::net::SocketAddr, file: &str) {
+    let addr = tls::loopback(bind);
+    match dalker_web::tls::fetch_fingerprint(addr, Duration::from_secs(2)) {
+        Some(served) if served == file => println!("The agent on {addr} serves this certificate."),
+        Some(served) => {
+            println!();
+            println!("The agent on {addr} serves a different certificate:");
+            println!("SHA-256 fingerprint: {served}");
+            println!(
+                "Browsers show that one. Restart Dalker to serve the certificate above \
+                 (on Linux: sudo systemctl restart dalker)."
+            );
+        }
+        None => println!("No agent answers over HTTPS on {addr} right now."),
+    }
+}
+
+/// Folder for this user's own state (the agent's certificate where the config folder isn't
+/// writable, when Dalker Settings last looked for a new version): [`local_data_dir`], else
+/// `$XDG_STATE_HOME/dalker` (`~/.local/state/dalker`).
+fn user_state_dir() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    if let Some(dir) = local_data_dir() {
+        return Some(dir);
+    }
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
+    Some(state.join("dalker"))
 }
 
 /// `dalkerd [options] service`: hand over to the service control manager and keep
@@ -506,7 +577,10 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
     // which rewrites the config file; pick that up without a restart.
     let auth = Arc::new(
         Authenticator::new(
-            Credentials { password_hash },
+            Credentials {
+                password_hash,
+                view_password_hash: cli.view_password_hash.clone().unwrap_or_default(),
+            },
             Duration::from_secs(cli.session_hours * 3600),
         )?
         .with_cookie_secure(cli.cookie_secure),
@@ -790,6 +864,10 @@ async fn run(cli: Cli, startup: listeners::Startup) -> Result<()> {
             move || signaling.end_streams(EndReason::PasswordChanged),
         ));
     }
+    tokio::spawn(follow_view_password_changes(
+        config.clone(),
+        Arc::clone(&auth),
+    ));
 
     let exit = Arc::new(tokio::sync::Notify::new());
     #[cfg(windows)]
@@ -950,6 +1028,30 @@ async fn follow_password_changes(
                 }
                 Err(e) => tracing::warn!("ignoring the new password in the config file: {e:#}"),
             }
+        }
+        seen = now;
+    }
+}
+
+/// Applies a view-only password set, changed or removed in the config file on the host. Its
+/// sessions are signed out, which ends their streams; the others stay.
+async fn follow_view_password_changes(
+    mut config: watch::Receiver<config_watch::Snapshot>,
+    auth: Arc<Authenticator>,
+) {
+    let key = settings::KEY_VIEW_PASSWORD_HASH;
+    let mut seen = config_watch::value(&config.borrow_and_update(), key).map(str::to_owned);
+    while config.changed().await.is_ok() {
+        let now = config_watch::value(&config.borrow_and_update(), key).map(str::to_owned);
+        if now == seen {
+            continue;
+        }
+        match auth.set_view_password_hash(now.as_deref().unwrap_or_default()) {
+            Ok(()) if now.is_some() => {
+                tracing::info!("view-only password changed on the host; its viewers signed out")
+            }
+            Ok(()) => tracing::info!("view-only password removed on the host"),
+            Err(e) => tracing::warn!("ignoring the new view-only password: {e:#}"),
         }
         seen = now;
     }
@@ -1414,9 +1516,10 @@ impl SignalingHandler for Agent {
         let streams = Arc::clone(&self.streams);
         let control = self.control.clone();
         let engine = Arc::clone(&self.engine);
+        let view_only = sign_in.view_only();
         Box::pin(async move {
             match engine
-                .accept_offer(offer_sdp, frames, clipboard, control)
+                .accept_offer(offer_sdp, frames, clipboard, control, view_only)
                 .await
             {
                 Ok((answer, mut session)) => {

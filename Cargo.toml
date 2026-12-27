@@ -53,7 +53,7 @@ webrtc = "0.17"
 openh264 = "0.9"
 
 # Platform
-x11rb = { version = "0.14", features = ["shm", "shape", "randr"] }
+x11rb = { version = "0.14", features = ["shm", "shape", "randr", "xfixes"] }
 libc = "0.2"
 evdev = "0.13"
 zbus = "5"

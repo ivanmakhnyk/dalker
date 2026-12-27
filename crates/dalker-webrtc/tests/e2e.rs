@@ -99,6 +99,7 @@ async fn bad_offer_is_refused() {
             frame_tx.subscribe(),
             clip_rx,
             control_tx,
+            false,
         )
         .await;
     assert!(result.is_err());
@@ -242,7 +243,7 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
     let offer_sdp = client.local_description().await.unwrap().sdp;
 
     let (answer_sdp, mut session) = engine
-        .accept_offer(offer_sdp, frames, clip_rx, control_tx)
+        .accept_offer(offer_sdp, frames, clip_rx, control_tx, false)
         .await
         .unwrap();
     assert!(
@@ -531,6 +532,7 @@ async fn viewer_that_never_connects_is_dropped() {
             frame_tx.subscribe(),
             watch::channel(ClipboardState::default()).1,
             control_tx,
+            false,
         )
         .await
         .unwrap();
@@ -630,6 +632,7 @@ async fn new_frame_is_sent_without_waiting_for_a_tick() {
             frame_tx.subscribe(),
             watch::channel(ClipboardState::default()).1,
             control_tx,
+            false,
         )
         .await
         .unwrap();
@@ -671,4 +674,122 @@ async fn new_frame_is_sent_without_waiting_for_a_tick() {
         "frames wait for the encoder: {delays:?}"
     );
     drop(client);
+}
+
+/// A viewer signed in to watch only gets the picture: its input and clipboard never reach the
+/// agent, it is sent no clipboard, and its files channel is refused. Its own stream settings
+/// still apply.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn view_only_viewer_controls_nothing() {
+    let (frame_tx, _) = watch::channel::<Option<Arc<RawFrame>>>(None);
+    let tx = frame_tx.clone();
+    std::thread::spawn(move || {
+        let mut cap = MockCapturer::new(320, 180, 15);
+        while tx.receiver_count() > 0 {
+            if let Ok(Some(f)) = cap.next_frame(Duration::from_millis(100)) {
+                tx.send_replace(Some(Arc::new(f)));
+            }
+        }
+    });
+    let engine = WebRtcEngine::new(WebRtcConfig {
+        encoder_backend: dalker_webrtc::EncoderBackend::Software,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let (control_tx, mut control_rx) = mpsc::unbounded_channel();
+    let (clip_tx, clip_rx) = watch::channel(ClipboardState {
+        available: true,
+        backend: "mock".into(),
+        ..Default::default()
+    });
+
+    let mut media = MediaEngine::default();
+    media.register_default_codecs().unwrap();
+    let registry = register_default_interceptors(Registry::new(), &mut media).unwrap();
+    let api = APIBuilder::new()
+        .with_media_engine(media)
+        .with_interceptor_registry(registry)
+        .build();
+    let client = Arc::new(
+        api.new_peer_connection(RTCConfiguration::default())
+            .await
+            .unwrap(),
+    );
+    client
+        .add_transceiver_from_kind(
+            RTPCodecType::Video,
+            Some(RTCRtpTransceiverInit {
+                direction: RTCRtpTransceiverDirection::Recvonly,
+                send_encodings: vec![],
+            }),
+        )
+        .await
+        .unwrap();
+    let dc = client.create_data_channel("control", None).await.unwrap();
+    let (open_tx, mut open_rx) = mpsc::channel::<()>(1);
+    dc.on_open(Box::new(move || {
+        let _ = open_tx.try_send(());
+        Box::pin(async {})
+    }));
+    let (msg_tx, mut msg_rx) = mpsc::unbounded_channel::<serde_json::Value>();
+    dc.on_message(Box::new(move |m| {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&m.data) {
+            if v["type"] != "encoder" && v["type"] != "monitor_frame" {
+                let _ = msg_tx.send(v);
+            }
+        }
+        Box::pin(async {})
+    }));
+    let offer = client.create_offer(None).await.unwrap();
+    let mut gathered = client.gathering_complete_promise().await;
+    client.set_local_description(offer).await.unwrap();
+    let _ = gathered.recv().await;
+    let offer_sdp = client.local_description().await.unwrap().sdp;
+    let (answer_sdp, session) = engine
+        .accept_offer(offer_sdp, frame_tx.subscribe(), clip_rx, control_tx, true)
+        .await
+        .unwrap();
+    client
+        .set_remote_description(RTCSessionDescription::answer(answer_sdp).unwrap())
+        .await
+        .unwrap();
+    timeout(Duration::from_secs(10), open_rx.recv())
+        .await
+        .expect("control channel open");
+
+    dc.send_text(r#"{"type":"key","code":"KeyA","down":true}"#.to_string())
+        .await
+        .unwrap();
+    dc.send_text(r#"{"type":"mouse_move","x":0.5,"y":0.5,"generation":0}"#.to_string())
+        .await
+        .unwrap();
+    dc.send_text(r#"{"type":"clipboard","text":"from viewer"}"#.to_string())
+        .await
+        .unwrap();
+    clip_tx.send_modify(|s| {
+        s.serial += 1;
+        s.text = Some("secret on the host".into());
+    });
+    // Sent after the rest, so its answer means the rest was handled.
+    dc.send_text(r#"{"type":"settings","fps":10}"#.to_string())
+        .await
+        .unwrap();
+    let reply = timeout(Duration::from_secs(5), msg_rx.recv())
+        .await
+        .expect("settings answered")
+        .unwrap();
+    assert_eq!(reply["type"], "settings_applied", "{reply}");
+    assert_eq!(reply["fps"], 10);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        control_rx.try_recv().is_err(),
+        "nothing from a view-only viewer reaches the agent"
+    );
+    assert!(
+        msg_rx.try_recv().is_err(),
+        "a view-only viewer is sent no clipboard"
+    );
+    session.close().await;
+    let _ = client.close().await;
 }

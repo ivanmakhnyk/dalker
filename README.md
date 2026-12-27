@@ -212,10 +212,17 @@ use **Keys → Ctrl + Alt + Del**, then type the Windows password.
 
 - **Web Remote Access:** turn browser access on or off, change the port (8742 by default) and the
   access password. Changing the password signs everyone out.
+- **View-only password** (on the same tab, optional): a second password for people who should
+  only watch, for a demo or to keep an eye on a long job. Signed in with it, the viewer shows a
+  **View only** badge and the remote computer ignores their mouse, keyboard, clipboard and files.
+  Changing or removing it signs out whoever used it.
 - **Stream limits** (on the same tab, under **Set my own stream limits**): the most frame rate (30 fps by default, up to 120) and
   bitrate (6000 kbit/s by default) every viewer gets, and the width wider screens are scaled down
   to (1920 pixels by default; 0 sends them at full size). Viewers can choose less for their own
   session. Open streams switch to new limits too.
+- **Updates** (on the same tab, **Check for new versions**): on by default. Once a day Dalker
+  Settings asks GitHub whether a newer version is out and, if so, shows it at the top with a
+  link to its page. Nothing is downloaded or installed.
 - **Connections from other networks** (on the same tab, **Use public STUN servers**): on by
   default. See [Can I connect over the internet?](#questions) for what it does and what it
   tells the server operators.

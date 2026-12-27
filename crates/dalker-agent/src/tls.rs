@@ -3,6 +3,7 @@
 //! can't write there (GNOME on Wayland runs it as the desktop user) keeps its own in its data
 //! folder instead.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -43,11 +44,14 @@ impl Certs {
         if let Some((cert, key)) = &self.own {
             return Identity::from_files(cert, key);
         }
+        // Every folder that has one, not only the first: an agent running as the desktop user
+        // can't read the administrators' key, and must find the one it made before rather
+        // than make a new one (and a new browser warning) on every start.
         let existing = self
             .dirs
             .iter()
-            .find(|d| d.join(tls::CERT_FILE).exists() && d.join(tls::KEY_FILE).exists());
-        if let Some(dir) = existing {
+            .filter(|d| d.join(tls::CERT_FILE).exists() && d.join(tls::KEY_FILE).exists());
+        for dir in existing {
             match Identity::from_files(&dir.join(tls::CERT_FILE), &dir.join(tls::KEY_FILE)) {
                 Ok(id) => return Ok(id),
                 // Not readable by this user: try the next folder.
@@ -85,6 +89,17 @@ impl Certs {
     }
 }
 
+/// Where a client on this computer reaches a server listening on `addr`: loopback for an
+/// unspecified address (`0.0.0.0`, `::`).
+pub fn loopback(addr: SocketAddr) -> SocketAddr {
+    let ip = match addr.ip() {
+        IpAddr::V4(v4) if v4.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(v6) if v6.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        ip => ip,
+    };
+    SocketAddr::new(ip, addr.port())
+}
+
 /// The names the self-signed certificate is made for: this computer's name and loopback.
 fn names() -> Vec<String> {
     let host = crate::hostname();
@@ -100,14 +115,7 @@ fn names() -> Vec<String> {
 
 /// The agent's own data folder, for a certificate when the config folder isn't writable.
 fn user_dir() -> Option<PathBuf> {
-    if let Some(dir) = crate::local_data_dir() {
-        return Some(dir.join("tls"));
-    }
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
-    Some(state.join("dalker").join("tls"))
+    crate::user_state_dir().map(|d| d.join("tls"))
 }
 
 #[cfg(test)]
@@ -142,6 +150,30 @@ mod tests {
         assert!(own.is_own());
         assert_eq!(own.load().unwrap().fingerprint, renewed.fingerprint);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn keeps_a_certificate_in_a_later_folder_when_the_first_is_unreadable() {
+        let dir = temp_dir();
+        let first = dir.join("first");
+        let second = dir.join("second");
+        Certs::with_dirs(None, vec![second.clone()]).load().unwrap();
+        let kept = Certs::with_dirs(None, vec![second.clone()]).load().unwrap();
+        // A certificate whose key this user can't use sits in the first folder.
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::write(first.join(tls::CERT_FILE), b"not a certificate").unwrap();
+        std::fs::write(first.join(tls::KEY_FILE), b"not a key").unwrap();
+        let certs = Certs::with_dirs(None, vec![first, second]);
+        assert_eq!(certs.load().unwrap().fingerprint, kept.fingerprint);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loopback_for_unspecified_addresses() {
+        let local = |s: &str| loopback(s.parse().unwrap()).to_string();
+        assert_eq!(local("0.0.0.0:8742"), "127.0.0.1:8742");
+        assert_eq!(local("[::]:8742"), "[::1]:8742");
+        assert_eq!(local("192.168.1.5:8742"), "192.168.1.5:8742");
     }
 
     #[test]

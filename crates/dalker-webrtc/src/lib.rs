@@ -587,13 +587,16 @@ impl WebRtcEngine {
 
     /// Creates a session for the browser's `offer_sdp` and returns the answer SDP.
     ///
-    /// The session runs until the peer disconnects or [`Session::close`] is called.
+    /// The session runs until the peer disconnects or [`Session::close`] is called. A
+    /// `view_only` viewer gets the picture and may change its own stream settings, but its
+    /// input, clipboard and files channel are ignored and the host's clipboard is not sent.
     pub async fn accept_offer(
         &self,
         offer_sdp: String,
         frames: FrameWatch,
         clipboard: ClipboardWatch,
         control: mpsc::UnboundedSender<(SessionId, ControlMessage)>,
+        view_only: bool,
     ) -> Result<(String, Session)> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let ice_servers = self.ice_servers();
@@ -684,6 +687,10 @@ impl WebRtcEngine {
                 let last_request = Arc::clone(&last_request);
                 let files = files.clone();
                 Box::pin(async move {
+                    if dc.label() == FILES_CHANNEL && view_only {
+                        tracing::info!(session = id, "view-only viewer: no file transfers");
+                        return;
+                    }
                     if dc.label() == FILES_CHANNEL {
                         match files {
                             Some(access) => {
@@ -730,6 +737,10 @@ impl WebRtcEngine {
                                 }
                             });
                         }
+                        if view_only {
+                            tracing::debug!(session = id, "view-only viewer: message ignored");
+                            return Box::pin(async {});
+                        }
                         if let Some(part) = clipboard::parse_part(&msg.data) {
                             match incoming.push(part) {
                                 Ok(Some(text)) => {
@@ -766,7 +777,9 @@ impl WebRtcEngine {
                         Box::pin(async move {
                             tokio::spawn(forward_encoder(Arc::clone(&dc2), active));
                             tokio::spawn(forward_monitor_frames(Arc::clone(&dc2), shown));
-                            tokio::spawn(clipboard::forward_to_viewer(id, dc2, clipboard));
+                            if !view_only {
+                                tokio::spawn(clipboard::forward_to_viewer(id, dc2, clipboard));
+                            }
                         })
                     }));
                 })

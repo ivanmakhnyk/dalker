@@ -1,5 +1,8 @@
 //! Password-only sign-in (one access password per host, argon2 hash) and in-memory session
 //! tokens. There is no user name: the password set on the host is the whole credential.
+//!
+//! An optional second, view-only password signs in to watch: such a session sees the screen
+//! but sends no input, clipboard or files ([`SignIn::view_only`]).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -45,9 +48,21 @@ pub fn hash_password(password: &str) -> anyhow::Result<String> {
         .map_err(|e| anyhow::anyhow!("argon2: {e}"))
 }
 
+/// Whether `password` matches the PHC hash `hash` (false for a malformed or empty hash).
+pub fn verify_password(hash: &str, password: &str) -> bool {
+    PasswordHash::new(hash).is_ok_and(|hash| {
+        Argon2::default()
+            .verify_password(password.as_bytes(), &hash)
+            .is_ok()
+    })
+}
+
+#[derive(Default)]
 pub struct Credentials {
     /// PHC-formatted argon2 hash.
     pub password_hash: String,
+    /// Hash of the view-only password; empty = none.
+    pub view_password_hash: String,
 }
 
 /// Why a sign-in ended.
@@ -63,6 +78,7 @@ pub enum SignOut {
 
 struct Session {
     expires: Instant,
+    view_only: bool,
     ended: watch::Sender<Option<SignOut>>,
 }
 
@@ -75,10 +91,16 @@ impl Session {
 /// Follows one signed-in session, so whatever it started (a stream) can end with it.
 pub struct SignIn {
     expires: Instant,
+    view_only: bool,
     ended: watch::Receiver<Option<SignOut>>,
 }
 
 impl SignIn {
+    /// Signed in with the view-only password: may watch, not control.
+    pub fn view_only(&self) -> bool {
+        self.view_only
+    }
+
     /// Resolves when the session is signed out, its password changes, or it expires.
     pub async fn ended(mut self) -> SignOut {
         let expiry = tokio::time::sleep_until(tokio::time::Instant::from_std(self.expires));
@@ -107,6 +129,10 @@ impl Authenticator {
         if !creds.password_hash.is_empty() {
             PasswordHash::new(&creds.password_hash)
                 .map_err(|e| anyhow::anyhow!("invalid password hash: {e}"))?;
+        }
+        if !creds.view_password_hash.is_empty() {
+            PasswordHash::new(&creds.view_password_hash)
+                .map_err(|e| anyhow::anyhow!("invalid view-only password hash: {e}"))?;
         }
         Ok(Self {
             creds: Mutex::new(creds),
@@ -147,17 +173,53 @@ impl Authenticator {
         self.creds.lock().unwrap().password_hash.clone()
     }
 
+    /// Whether a view-only password has been set on the host.
+    pub fn has_view_password(&self) -> bool {
+        !self.creds.lock().unwrap().view_password_hash.is_empty()
+    }
+
+    /// Replaces the view-only password hash; empty removes it. The view-only sessions are
+    /// signed out, the others stay.
+    pub fn set_view_password_hash(&self, hash: &str) -> anyhow::Result<()> {
+        if !hash.is_empty() {
+            PasswordHash::new(hash)
+                .map_err(|e| anyhow::anyhow!("invalid view-only password hash: {e}"))?;
+        }
+        self.creds.lock().unwrap().view_password_hash = hash.to_owned();
+        self.sessions.lock().unwrap().retain(|_, s| {
+            if s.view_only {
+                s.ended.send_replace(Some(SignOut::PasswordChanged));
+            }
+            !s.view_only
+        });
+        Ok(())
+    }
+
     pub fn ttl(&self) -> Duration {
         self.ttl
     }
 
     /// Checks the access password; returns a new session token on success.
     pub fn login(&self, password: &str) -> Option<String> {
-        let stored_hash = self.creds.lock().unwrap().password_hash.clone();
-        let hash = PasswordHash::new(&stored_hash).ok()?;
-        Argon2::default()
-            .verify_password(password.as_bytes(), &hash)
-            .ok()?;
+        self.login_with_rights(password)
+            .filter(|(_, view_only)| !view_only)
+            .map(|(token, _)| token)
+    }
+
+    /// Checks the access password, then the view-only one; returns a new session token and
+    /// whether it may only watch.
+    pub fn login_with_rights(&self, password: &str) -> Option<(String, bool)> {
+        let (full, view) = {
+            let c = self.creds.lock().unwrap();
+            (c.password_hash.clone(), c.view_password_hash.clone())
+        };
+        let view_only = if verify_password(&full, password) {
+            false
+        } else if verify_password(&view, password) {
+            true
+        } else {
+            return None;
+        };
         let mut raw = [0u8; 32];
         rand::rngs::SysRng
             .try_fill_bytes(&mut raw)
@@ -170,14 +232,20 @@ impl Authenticator {
             token.clone(),
             Session {
                 expires: now + self.ttl,
+                view_only,
                 ended: watch::channel(None).0,
             },
         );
-        Some(token)
+        Some((token, view_only))
     }
 
     pub fn is_valid(&self, token: &str) -> bool {
         self.sign_in(token).is_some()
+    }
+
+    /// A valid token of a session signed in with the access password (not the view-only one).
+    pub fn has_full_access(&self, token: &str) -> bool {
+        self.sign_in(token).is_some_and(|s| !s.view_only)
     }
 
     /// The session behind a valid token, to follow until it ends.
@@ -186,6 +254,7 @@ impl Authenticator {
         match sessions.get(token) {
             Some(s) if s.expires > Instant::now() => Some(SignIn {
                 expires: s.expires,
+                view_only: s.view_only,
                 ended: s.ended.subscribe(),
             }),
             Some(_) => {
@@ -233,6 +302,7 @@ mod tests {
         Authenticator::new(
             Credentials {
                 password_hash: hash_password(&PASSWORD).unwrap(),
+                ..Default::default()
             },
             Duration::from_secs(60),
         )
@@ -256,6 +326,7 @@ mod tests {
         let a = Authenticator::new(
             Credentials {
                 password_hash: hash_password("p").unwrap(),
+                ..Default::default()
             },
             Duration::ZERO,
         )
@@ -268,7 +339,8 @@ mod tests {
     fn rejects_garbage_hash() {
         assert!(Authenticator::new(
             Credentials {
-                password_hash: "plaintext".into()
+                password_hash: "plaintext".into(),
+                ..Default::default()
             },
             Duration::from_secs(1)
         )
@@ -280,13 +352,7 @@ mod tests {
         let a = auth();
         let old_session = a.login(&PASSWORD).unwrap();
         assert!(a.set_password_hash("plaintext").is_err());
-        let none = Authenticator::new(
-            Credentials {
-                password_hash: String::new(),
-            },
-            Duration::from_secs(60),
-        )
-        .unwrap();
+        let none = Authenticator::new(Credentials::default(), Duration::from_secs(60)).unwrap();
         assert!(
             !none.has_password() && none.login("").is_none() && none.login("x").is_none(),
             "no password: no sign-in"
@@ -327,6 +393,33 @@ mod tests {
         assert!(!ended.is_finished());
         tokio::time::advance(Duration::from_secs(2)).await;
         assert_eq!(ended.await.unwrap(), SignOut::Expired);
+    }
+
+    #[tokio::test]
+    async fn the_view_only_password_signs_in_to_watch() {
+        let a = auth();
+        assert!(!a.has_view_password());
+        assert!(a.login_with_rights(&NEW_PASSWORD).is_none());
+        a.set_view_password_hash(&hash_password(&NEW_PASSWORD).unwrap())
+            .unwrap();
+        assert!(a.has_view_password());
+        let (full, view_only) = a.login_with_rights(&PASSWORD).unwrap();
+        assert!(!view_only && !a.sign_in(&full).unwrap().view_only());
+        let (watch, view_only) = a.login_with_rights(&NEW_PASSWORD).unwrap();
+        assert!(view_only && a.sign_in(&watch).unwrap().view_only());
+        assert!(
+            a.login(&NEW_PASSWORD).is_none(),
+            "login() is for full access"
+        );
+        assert!(a.login_with_rights(&random_password()).is_none());
+        // Removing it signs out the watchers only.
+        let watcher = a.sign_in(&watch).unwrap();
+        a.set_view_password_hash("").unwrap();
+        assert_eq!(watcher.ended().await, SignOut::PasswordChanged);
+        assert!(a.sign_in(&watch).is_none());
+        assert!(a.is_valid(&full));
+        assert!(a.login_with_rights(&NEW_PASSWORD).is_none());
+        assert!(a.set_view_password_hash("plaintext").is_err());
     }
 
     #[test]

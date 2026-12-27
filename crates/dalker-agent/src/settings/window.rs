@@ -4,7 +4,7 @@
 //! server) is running.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,7 +14,7 @@ use axum::routing::get;
 use dalker_platform::i18n;
 use rand::TryRng;
 
-use super::api::{Access, Api, Live};
+use super::api::{Access, Api, Live, UpdateCache};
 use super::store::Store;
 use super::Saved;
 
@@ -54,27 +54,28 @@ pub fn show(mut store: Result<Box<dyn Store>, String>, no_window: bool) {
     let api = match store {
         Ok(store) => {
             let live = Arc::clone(&live);
-            Api::new(store, Access::Host, check, move || {
+            let api = Api::new(store, Access::Host, check, move || {
                 live.lock().unwrap().clone()
             })
-            .on_read(move |saved| *targets.lock().unwrap() = Some((saved.bind, saved.mcp_bind)))
+            .on_read(move |saved| *targets.lock().unwrap() = Some((saved.bind, saved.mcp_bind)));
+            match crate::user_state_dir() {
+                Some(dir) => api.with_update_cache(UpdateCache(dir.join("update-check.json"))),
+                None => api,
+            }
         }
         Err(why) => Api::unavailable(format!("The settings can't be opened: {why}"), check),
     };
-    let app = api
-        .router()
-        .route(
-            "/",
-            get(|| async { dalker_web::static_asset("settings.html") }),
-        )
-        .route(
-            "/{*path}",
-            get(
-                |axum::extract::Path(p): axum::extract::Path<String>| async move {
-                    dalker_web::static_asset(&p)
-                },
-            ),
-        );
+    let app =
+        api.router()
+            .route("/", get(|| async { window_asset("settings.html") }))
+            .route(
+                "/{*path}",
+                get(
+                    |axum::extract::Path(p): axum::extract::Path<String>| async move {
+                        window_asset(&p)
+                    },
+                ),
+            );
 
     let (addr_tx, addr_rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
@@ -334,10 +335,21 @@ fn open_window(url: &str, title: &str) -> Result<(), String> {
     // read-only).
     let data = std::env::temp_dir().join("Dalker-settings-webview");
     let mut context = WebContext::new(Some(data));
+    // Links out of the page (a new release) open in the browser, not in this window.
+    let origin = page_origin(url);
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(url)
         .with_background_color((6, 9, 14, 255))
-        .with_devtools(cfg!(debug_assertions));
+        .with_devtools(cfg!(debug_assertions))
+        .with_navigation_handler(move |to: String| {
+            if to.starts_with(&origin) || to == "about:blank" {
+                return true;
+            }
+            if to.starts_with("https://") {
+                open_in_browser(&to);
+            }
+            false
+        });
     #[cfg(any(windows, target_os = "macos"))]
     let webview = builder.build(&window).map_err(|e| e.to_string())?;
     #[cfg(target_os = "linux")]
@@ -367,6 +379,47 @@ fn open_window(url: &str, title: &str) -> Result<(), String> {
             _ => {}
         }
     });
+}
+
+/// A file of the page, which may also ask GitHub for Dalker's releases (see `settings.js`): the
+/// web client's pages may reach nothing but their own server.
+fn window_asset(path: &str) -> axum::response::Response {
+    let mut response = dalker_web::static_asset(path);
+    let csp = dalker_web::CONTENT_SECURITY_POLICY.replace(
+        "connect-src 'self'",
+        "connect-src 'self' https://api.github.com",
+    );
+    if let Ok(value) = axum::http::HeaderValue::from_str(&csp) {
+        response
+            .headers_mut()
+            .insert(axum::http::header::CONTENT_SECURITY_POLICY, value);
+    }
+    response
+}
+
+/// `http://127.0.0.1:1234/` of the page's address.
+fn page_origin(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let host = rest.split(['/', '#', '?']).next().unwrap_or_default();
+    let scheme = url.split_once("://").map_or("http", |(s, _)| s);
+    format!("{scheme}://{host}/")
+}
+
+/// Opens `url` in the user's browser.
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+fn open_in_browser(url: &str) {
+    // Windows: through Explorer, so the browser doesn't inherit the window's administrator
+    // rights.
+    let program = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Err(e) = std::process::Command::new(program).arg(url).spawn() {
+        tracing::warn!("could not open {url}: {e}");
+    }
 }
 
 /// Brings the window to the front, restored if it was minimized.
@@ -430,12 +483,7 @@ fn spawn_probe(live: Arc<Mutex<Live>>, targets: Arc<Mutex<Option<(SocketAddr, So
 
 /// Where this computer reaches a server bound to `addr` (loopback for "every address").
 fn local(addr: SocketAddr) -> SocketAddr {
-    let ip = match addr.ip() {
-        IpAddr::V4(v4) if v4.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
-        IpAddr::V6(v6) if v6.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
-        ip => ip,
-    };
-    SocketAddr::new(ip, addr.port())
+    crate::tls::loopback(addr)
 }
 
 /// Whether a Dalker server answers `GET path` on `addr` with something containing `marker`

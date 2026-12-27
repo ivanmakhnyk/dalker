@@ -25,8 +25,10 @@ DALKER_BIND=0.0.0.0:8742
 
 # HTTPS on the web and MCP ports, which take plain HTTP too (default on). Without a certificate
 # of your own, a self-signed one is made on first start in a `tls` folder beside this file
-# (`dalkerd tls-cert` prints its fingerprint; `--renew` replaces it). Dalker Settings shows the
-# fingerprint under the web address, to compare with what the browser shows.
+# (`dalkerd tls-cert` prints its fingerprint and checks it against the one the running agent
+# serves; `--renew` replaces it, then restart Dalker). On Linux the agent of a GNOME on Wayland
+# session gets a copy of it from the launcher. Dalker Settings shows the fingerprint under the
+# web address, to compare with what the browser shows.
 DALKER_TLS=on
 # Send browsers and AI agents on other computers that use plain HTTP to HTTPS (default off).
 # Clients on this computer stay on HTTP.
@@ -37,6 +39,15 @@ DALKER_TLS_REDIRECT=off
 
 # Login. Store only a hash: `dalkerd set-password` writes it for you.
 DALKER_PASSWORD_HASH=$argon2id$v=19$m=19456,t=2,p=1$...
+# Optional second password that signs in to watch only: the picture, but no input, clipboard,
+# files or monitor choice. `dalkerd set-password --view-only` writes it, `--remove-view-only`
+# removes it (or use Dalker Settings). Changing it signs out whoever used it.
+#DALKER_VIEW_PASSWORD_HASH=$argon2id$v=19$m=19456,t=2,p=1$...
+
+# Dalker Settings asks GitHub's releases API once a day whether a newer version is out and
+# shows it with a link (default on; pre-releases only count for a pre-release build). It
+# remembers the last look in update-check.json in the user's state folder.
+#DALKER_UPDATE_CHECK=off
 
 # Pin all WebRTC traffic to ONE UDP port (open/forward just this port in your firewall/NAT).
 # New Linux installs set 8443; Windows and macOS use random ports unless this is set.
@@ -461,9 +472,11 @@ by hand.
   HTTPS or localhost it is written to the local clipboard at once; on plain HTTP at the next click or
   key on the remote screen (Ctrl+C in the viewer counts).
 - **Hosts:** Windows uses the session's clipboard (also on the sign-in and lock screens). Under GNOME
-  (Wayland or Xorg) the border extension hands the agent the shell's clipboard, and under KDE
-  Plasma on Wayland Klipper does (`org.kde.klipper`, so not when the clipboard applet is turned
-  off). Other Linux desktops have no clipboard sync yet.
+  on Wayland the border extension hands the agent the shell's clipboard, and under KDE Plasma on
+  Wayland Klipper does (`org.kde.klipper`, so not when the clipboard applet is turned off). X11
+  sessions (GNOME on Xorg and any other X11 desktop, where the agent runs as root) use the X
+  server's `CLIPBOARD` selection directly; a copy an app sends in parts (INCR, for big copies)
+  is not synced. Other Wayland desktops have no clipboard sync yet.
 
 The upload button opens the File Transfers panel. Transfers share the picture's WebRTC connection
 (a second DataChannel, `"files"`), so no extra port is opened, and show progress, speed and time
