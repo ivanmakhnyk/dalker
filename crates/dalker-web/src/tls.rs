@@ -164,6 +164,9 @@ impl Identity {
     }
 }
 
+// rustls 0.23.48 deprecated the ring provider because it has no post-quantum key exchange.
+// ring is still the provider webrtc's DTLS uses, so keep it until we move both to aws-lc-rs.
+#[allow(deprecated)]
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
