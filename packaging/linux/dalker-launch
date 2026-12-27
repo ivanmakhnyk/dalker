@@ -7,6 +7,8 @@
 #      to that user with an ACL (for input), and the config (root-only, holds the
 #      password hash) is handed over as a copy only that user can read, refreshed when
 #      the config changes, so changes made in "Dalker Settings" apply without a restart.
+#      It gets a copy of the system's TLS certificate too, so it serves the one
+#      `dalkerd tls-cert` prints.
 #   2. An X11 display (Xorg login screen or X11 session): the agent runs as root.
 #   3. Nothing yet (login screen on Wayland, boot in progress): the agent still runs,
 #      without a display, so the service is up and answers; it won't serve a desktop.
@@ -19,6 +21,10 @@ USER_CONF=$USER_CONF_DIR/agent.conf
 # The Wayland agent changes MCP tokens (its web client's "AI agents" panel) through a root
 # helper listening here; the socket belongs to the desktop user alone.
 SETTINGS_SOCK=$USER_CONF_DIR/settings.sock
+# The self-signed certificate the agent makes beside $CONF, and the Wayland agent's copy of it
+# (see sync_user_tls): the agent looks for one in a `tls` folder beside its config file.
+SYSTEM_TLS=/etc/dalker/tls
+USER_TLS=$USER_CONF_DIR/tls
 
 log() { echo "dalker-launch: $*"; }
 
@@ -36,6 +42,27 @@ sync_user_conf() {
         return 0
     fi
     chown "$1" "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$USER_CONF"
+}
+
+# Gives user $1 a copy of the self-signed TLS certificate that the agent serves as root (X11,
+# the login screen) and `dalkerd tls-cert` prints, made first if there is none yet. Without it
+# the Wayland agent, which can't read the root-only key, makes a certificate of its own, and
+# browsers see a different one from what `dalkerd tls-cert` shows. A certificate of the
+# host's own (DALKER_TLS_CERT) is left alone. The agent reads it at start.
+sync_user_tls() {
+    if [ ! -f "$SYSTEM_TLS/cert.pem" ] || [ ! -f "$SYSTEM_TLS/key.pem" ]; then
+        DALKER_CONFIG="$CONF" "$AGENT" tls-cert >/dev/null 2>&1
+    fi
+    [ -f "$SYSTEM_TLS/cert.pem" ] && [ -f "$SYSTEM_TLS/key.pem" ] || return 0
+    mkdir -p "$USER_TLS" && chown "$1" "$USER_TLS" && chmod 700 "$USER_TLS" || return 1
+    for f in cert.pem key.pem; do
+        if cmp -s "$SYSTEM_TLS/$f" "$USER_TLS/$f" && [ "$(stat -c %U "$USER_TLS/$f")" = "$1" ]; then
+            continue
+        fi
+        tmp="$USER_TLS/.$f.$$"
+        (umask 077 && cp "$SYSTEM_TLS/$f" "$tmp") && chown "$1" "$tmp" && chmod 600 "$tmp" \
+            && mv -f "$tmp" "$USER_TLS/$f" || { rm -f "$tmp"; return 1; }
+    done
 }
 
 # Prints the Wayland socket name (wayland-0...) of user $1's compositor, if one is up.
@@ -127,6 +154,7 @@ start_agent() {
                 || log "WARNING: cannot give $user access to /dev/uinput (install the 'acl' package); input will be view-only"
             log "Wayland session of $user ($sock): starting the agent as $user"
             sync_user_conf "$user" || log "WARNING: cannot copy $CONF for $user"
+            sync_user_tls "$user" || log "WARNING: cannot copy the TLS certificate for $user"
             "$AGENT" settings-helper --config "$CONF" --listen "$SETTINGS_SOCK" --owner "$user" &
             HELPER_PID=$!
             runuser -u "$user" -- env \
@@ -140,7 +168,7 @@ start_agent() {
             rest=${rest#*|}
             display=${rest%%|*}
             xauth=${rest#*|}
-            rm -f "$USER_CONF"
+            rm -f "$USER_CONF"; rm -rf "$USER_TLS"
             log "X11 display $display (auth: ${xauth:-none}): starting the agent as root"
             # Through env: an assignment that comes out of an expansion is not an
             # assignment to the shell, which would run "XAUTHORITY=..." as the command.
@@ -148,7 +176,7 @@ start_agent() {
                 DALKER_CONFIG="$CONF" "$AGENT" &
             ;;
         *)
-            rm -f "$USER_CONF"
+            rm -f "$USER_CONF"; rm -rf "$USER_TLS"
             log "no desktop session yet; starting without a display"
             env -u DISPLAY -u XAUTHORITY DALKER_CONFIG=$CONF "$AGENT" &
             ;;

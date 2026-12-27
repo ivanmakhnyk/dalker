@@ -160,6 +160,11 @@ fn main() -> Result<()> {
         };
         println!("certificate: {}", id.cert_path.display());
         println!("SHA-256 fingerprint: {}", id.fingerprint);
+        if *renew {
+            println!("Restart Dalker to serve the new certificate.");
+        } else if cli.tls == OnOff::On && cli.web == OnOff::On {
+            report_served_certificate(cli.bind, &id.fingerprint);
+        }
         return Ok(());
     }
 
@@ -268,6 +273,26 @@ fn local_data_dir() -> Option<std::path::PathBuf> {
             .map(|h| std::path::PathBuf::from(h).join("Library/Logs/Dalker"));
     }
     std::env::var_os("LOCALAPPDATA").map(|d| std::path::PathBuf::from(d).join("Dalker"))
+}
+
+/// Says which certificate the agent running on this computer serves on `bind`, when that is
+/// not the one `dalkerd tls-cert` found: on Linux, an agent made for a GNOME on Wayland session
+/// runs as the desktop user and can have one of its own. Browsers show the served one.
+fn report_served_certificate(bind: std::net::SocketAddr, file: &str) {
+    let addr = tls::loopback(bind);
+    match dalker_web::tls::fetch_fingerprint(addr, Duration::from_secs(2)) {
+        Some(served) if served == file => println!("The agent on {addr} serves this certificate."),
+        Some(served) => {
+            println!();
+            println!("The agent on {addr} serves a different certificate:");
+            println!("SHA-256 fingerprint: {served}");
+            println!(
+                "Browsers show that one. Restart Dalker to serve the certificate above \
+                 (on Linux: sudo systemctl restart dalker)."
+            );
+        }
+        None => println!("No agent answers over HTTPS on {addr} right now."),
+    }
 }
 
 /// `dalkerd [options] service`: hand over to the service control manager and keep

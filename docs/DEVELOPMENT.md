@@ -25,8 +25,10 @@ DALKER_BIND=0.0.0.0:8742
 
 # HTTPS on the web and MCP ports, which take plain HTTP too (default on). Without a certificate
 # of your own, a self-signed one is made on first start in a `tls` folder beside this file
-# (`dalkerd tls-cert` prints its fingerprint; `--renew` replaces it). Dalker Settings shows the
-# fingerprint under the web address, to compare with what the browser shows.
+# (`dalkerd tls-cert` prints its fingerprint and checks it against the one the running agent
+# serves; `--renew` replaces it, then restart Dalker). On Linux the agent of a GNOME on Wayland
+# session gets a copy of it from the launcher. Dalker Settings shows the fingerprint under the
+# web address, to compare with what the browser shows.
 DALKER_TLS=on
 # Send browsers and AI agents on other computers that use plain HTTP to HTTPS (default off).
 # Clients on this computer stay on HTTP.
