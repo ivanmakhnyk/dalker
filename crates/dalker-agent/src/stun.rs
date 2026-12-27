@@ -64,6 +64,12 @@ impl Stun {
         }
     }
 
+    /// Logs the mode and how many servers, never the URLs: a TURN URL can hold a password.
+    pub fn log(&self, message: &str) {
+        let server_count = self.servers().len();
+        tracing::info!(mode = self.mode(), server_count, "{message}");
+    }
+
     /// `default`, `custom` or `off`, as the settings window and diagnostics name it.
     pub fn mode(&self) -> &'static str {
         match self {
@@ -85,11 +91,7 @@ pub async fn follow_config(
         let now = Stun::from_value(config_watch::value(&config.borrow_and_update(), KEY));
         let servers = now.servers();
         if servers != seen {
-            tracing::info!(
-                mode = now.mode(),
-                ?servers,
-                "STUN servers changed on the host"
-            );
+            now.log("STUN servers changed on the host");
             apply(servers.clone());
             seen = servers;
         }
@@ -132,6 +134,60 @@ mod tests {
         );
         assert_eq!(Stun::from_list(["off"]), Stun::Off);
         assert_eq!(Stun::from_list(Vec::<String>::new()), Stun::Off);
+    }
+
+    /// Everything logged while `f` runs on this thread.
+    async fn logged<F: std::future::Future>(f: F) -> String {
+        #[derive(Clone, Default)]
+        struct Buf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Buf {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(b);
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let buf = Buf::default();
+        let writer = buf.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        f.await;
+        let text = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+        text
+    }
+
+    /// Startup and live changes log the mode and the number of servers, never a URL (the
+    /// diagnostics report is checked in `diagnostics::tests`).
+    #[tokio::test]
+    async fn turn_credentials_stay_out_of_the_log() {
+        const SECRET: &str = "PR167_FAKE_VALUE";
+        let custom = Stun::from_value(Some(&format!(
+            "stun:a.example:3478,turn:dummy:{SECRET}@127.0.0.1:3478"
+        )));
+        let text = logged(async {
+            custom.log("STUN");
+            let file = |text: &str| std::sync::Arc::new(crate::cli::parse_config(text));
+            let (tx, rx) = watch::channel(file(""));
+            let task = tokio::spawn(follow_config(rx, Stun::Default.servers(), |_| {}));
+            tx.send_replace(file(&format!(
+                "DALKER_STUN=turn:dummy:{SECRET}@127.0.0.1\n"
+            )));
+            tokio::task::yield_now().await;
+            drop(tx);
+            task.await.unwrap();
+        })
+        .await;
+        assert!(text.contains("mode=\"custom\" server_count=2"), "{text}");
+        assert!(
+            text.contains("STUN servers changed on the host mode=\"custom\" server_count=1"),
+            "{text}"
+        );
+        assert!(!text.contains(SECRET) && !text.contains("turn:"), "{text}");
     }
 
     #[tokio::test]

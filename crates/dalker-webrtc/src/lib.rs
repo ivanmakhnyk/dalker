@@ -213,32 +213,48 @@ pub fn peer_ice_servers(urls: &[String]) -> Vec<String> {
 /// finds (see [`add_srflx_candidate`]); running sessions keep theirs. Ends with the engine.
 async fn follow_public_ip(stun: std::sync::Weak<PublicIp>) {
     let mut last_check = tokio::time::Instant::now();
-    let mut first = true;
+    let mut check_now = true;
     loop {
         let Some(s) = stun.upgrade() else { return };
-        if !std::mem::take(&mut first) {
+        if !std::mem::take(&mut check_now) {
             let failed = tokio::select! {
                 _ = tokio::time::sleep(STUN_REFRESH) => false,
                 _ = s.check.notified() => true,
                 _ = s.changed.notified() => false,
             };
             if failed {
-                // Many viewers failing at once ask once.
-                tokio::time::sleep_until(last_check + STUN_RETRY_MIN).await;
+                // Many viewers failing at once ask once; new servers are asked at once.
+                tokio::select! {
+                    _ = tokio::time::sleep_until(last_check + STUN_RETRY_MIN) => {}
+                    _ = s.changed.notified() => {}
+                }
             }
         }
         last_check = tokio::time::Instant::now();
-        let servers = s.ice_servers.lock().unwrap().clone();
+        let (version, servers) = s.servers.lock().unwrap().clone();
         let ip = if has_stun(&servers) {
-            let Some(ip) = discover_public_ip(&servers).await else {
-                continue;
+            // New servers (or none) stop this lookup where it is: the requests still out are
+            // dropped and no further server is asked.
+            let found = tokio::select! {
+                found = discover_public_ip(&servers) => found,
+                _ = s.changed.notified() => {
+                    check_now = true;
+                    continue;
+                }
             };
+            let Some(ip) = found else { continue };
             Some(ip)
         } else {
-            // STUN was turned off: stop offering the address it found.
             None
         };
+        // Only for the servers in force: `set_ice_servers` bumps the version under this lock.
+        let config = s.servers.lock().unwrap();
+        if config.0 != version {
+            check_now = true;
+            continue;
+        }
         let old = std::mem::replace(&mut *s.current.lock().unwrap(), ip);
+        drop(config);
         if old != ip {
             tracing::info!(?old, new = ?ip, "public IP changed; new viewers get the new address");
         }
@@ -437,11 +453,13 @@ impl ApiSettings {
 /// again every [`STUN_REFRESH`], after a viewer fails to connect and when the servers change,
 /// so a home connection whose address changes keeps working without a restart.
 struct PublicIp {
-    ice_servers: std::sync::Mutex<Vec<String>>,
+    /// The servers to ask, and how many times they were replaced: a lookup started before a
+    /// change must not publish its answer.
+    servers: std::sync::Mutex<(u64, Vec<String>)>,
     current: std::sync::Mutex<Option<std::net::IpAddr>>,
     /// A viewer failed to connect: check now (rate limited by [`STUN_RETRY_MIN`]).
     check: tokio::sync::Notify,
-    /// The servers changed: check now.
+    /// The servers changed: stop any lookup and check with the new ones now.
     changed: tokio::sync::Notify,
 }
 
@@ -486,7 +504,7 @@ impl WebRtcEngine {
         let mut stun = None;
         if muxed && config.public_ips.is_empty() {
             let s = Arc::new(PublicIp {
-                ice_servers: std::sync::Mutex::new(config.ice_servers.clone()),
+                servers: std::sync::Mutex::new((0, config.ice_servers.clone())),
                 current: std::sync::Mutex::new(None),
                 check: tokio::sync::Notify::new(),
                 changed: tokio::sync::Notify::new(),
@@ -531,11 +549,16 @@ impl WebRtcEngine {
     }
 
     /// Replaces the STUN/TURN servers (empty = LAN only) for new sessions, and asks the new
-    /// ones for the public IP where the engine looks it up. Running sessions keep theirs.
+    /// ones for the public IP where the engine looks it up. A lookup still running stops at
+    /// once and the address found before is dropped. Running sessions keep theirs.
     pub fn set_ice_servers(&self, urls: Vec<String>) {
         *self.ice_servers.write().unwrap() = urls.clone();
         if let Some(stun) = &self.stun {
-            *stun.ice_servers.lock().unwrap() = urls;
+            let mut servers = stun.servers.lock().unwrap();
+            *servers = (servers.0 + 1, urls);
+            // Found with the old servers: not offered again until the new ones confirm it.
+            *stun.current.lock().unwrap() = None;
+            drop(servers);
             stun.changed.notify_one();
         }
     }
@@ -1252,6 +1275,110 @@ mod tests {
         engine.set_ice_servers(Vec::new());
         public_ip_becomes(&engine, None).await;
         assert!(engine.ice_servers().is_empty());
+    }
+
+    /// STUN servers that count the requests they get and answer `ip` after `delay`.
+    async fn slow_stun(
+        ip: std::net::IpAddr,
+        delay: Duration,
+        asked: Arc<std::sync::atomic::AtomicUsize>,
+    ) -> u16 {
+        use webrtc::stun::message::{Message, Setter, BINDING_SUCCESS};
+        use webrtc::stun::xoraddr::XorMappedAddress;
+        let socket = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let port = socket.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let mut buf = [0u8; 1500];
+            while let Ok((n, from)) = socket.recv_from(&mut buf).await {
+                asked.fetch_add(1, Ordering::SeqCst);
+                let mut req = Message::new();
+                req.raw = buf[..n].to_vec();
+                if req.decode().is_err() {
+                    continue;
+                }
+                let socket = Arc::clone(&socket);
+                tokio::spawn(async move {
+                    tokio::time::sleep(delay).await;
+                    let mut resp = Message::new();
+                    resp.transaction_id = req.transaction_id;
+                    resp.typ = BINDING_SUCCESS;
+                    resp.write_header();
+                    XorMappedAddress { ip, port: 4242 }
+                        .add_to(&mut resp)
+                        .unwrap();
+                    let _ = socket.send_to(&resp.raw, from).await;
+                });
+            }
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn turning_stun_off_stops_a_running_lookup() {
+        let ip: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        // Eight servers that answer only after the lookup has moved on to the next one.
+        let mut servers = Vec::new();
+        for _ in 0..8 {
+            let port = slow_stun(
+                ip,
+                STUN_STAGGER + Duration::from_millis(500),
+                Arc::clone(&asked),
+            )
+            .await;
+            servers.push(format!("stun:127.0.0.1:{port}"));
+        }
+        let engine = WebRtcEngine::new(WebRtcConfig {
+            ice_servers: servers,
+            udp_port: Some(0),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while asked.load(Ordering::SeqCst) == 0 {
+            assert!(Instant::now() < deadline, "the lookup never started");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        engine.set_ice_servers(Vec::new());
+        let at_change = asked.load(Ordering::SeqCst);
+        assert_eq!(at_change, 1, "turned off before the first fallback");
+        // Past the first server's late answer and several fallback steps.
+        tokio::time::sleep(STUN_STAGGER * 3).await;
+        assert_eq!(
+            asked.load(Ordering::SeqCst),
+            at_change,
+            "no server asked after the change"
+        );
+        assert_eq!(engine.public_ip(), None, "a late answer is not published");
+    }
+
+    #[tokio::test]
+    async fn new_servers_drop_the_old_address_at_once() {
+        let first: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+        let second: std::net::IpAddr = "198.51.100.9".parse().unwrap();
+        let old = fake_stun(Arc::new(std::sync::Mutex::new(first))).await;
+        let new = fake_stun(Arc::new(std::sync::Mutex::new(second))).await;
+        let engine = WebRtcEngine::new(WebRtcConfig {
+            ice_servers: vec![format!("stun:127.0.0.1:{old}")],
+            udp_port: Some(0),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        public_ip_becomes(&engine, Some(first)).await;
+        engine.set_ice_servers(vec![format!("stun:127.0.0.1:{new}")]);
+        assert_eq!(
+            engine.public_ip(),
+            None,
+            "not offered until the new servers answer"
+        );
+        let started = Instant::now();
+        public_ip_becomes(&engine, Some(second)).await;
+        assert!(
+            started.elapsed() < STUN_STAGGER,
+            "the new servers are asked at once"
+        );
     }
 
     #[test]

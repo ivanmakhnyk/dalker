@@ -227,7 +227,7 @@ fn main() -> Result<()> {
     {
         pinned.push(stun::KEY);
     }
-    tracing::info!(mode = stun.mode(), servers = ?stun.servers(), "STUN");
+    stun.log("STUN");
     cli.stun = stun.servers();
     let startup = listeners::Startup {
         web: cli.web == OnOff::On,

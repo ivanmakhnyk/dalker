@@ -35,6 +35,8 @@ let endReason = null;
 let recoverTimer = null;
 let recoverTries = 0;
 let connectedAt = 0;
+// Bumped by disconnect(): a connect() still waiting for the host's info gives up.
+let connectSeq = 0;
 let quickDrops = 0;
 
 // ---------------------------------------------------------------- UI helpers
@@ -345,7 +347,20 @@ async function connect() {
   disconnect();
   connectedAt = 0;
   setStatus("viewer.status.connecting", "connecting");
-  pc = new RTCPeerConnection({ iceServers: (info.ice_servers || []).map((u) => ({ urls: u })) });
+  // The host can turn STUN on or off, or change its servers, at any time: ask for them before
+  // every connection instead of using the list from when the page opened. If that fails, use
+  // none (this network only) rather than servers the host may have turned off.
+  const seq = connectSeq;
+  let iceServers = [];
+  try {
+    info = await api("/api/info");
+    iceServers = info.ice_servers || [];
+  } catch (err) {
+    if (seq !== connectSeq) return;
+    if (err.status === 401) { disconnect(); showLogin(tr("viewer.login.expired")); return; }
+  }
+  if (seq !== connectSeq) return;
+  pc = new RTCPeerConnection({ iceServers: iceServers.map((u) => ({ urls: u })) });
   const transceiver = pc.addTransceiver("video", { direction: "recvonly" });
   // Ask for minimal buffering: this is an interactive stream.
   try { transceiver.receiver.jitterBufferTarget = 0; } catch (_) {}
@@ -408,6 +423,7 @@ async function connect() {
 }
 
 function disconnect() {
+  connectSeq++;
   clearTimeout(recoverTimer);
   recoverTimer = null;
   endReason = null;
