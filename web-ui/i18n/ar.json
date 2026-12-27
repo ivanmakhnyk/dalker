@@ -4,6 +4,7 @@
   "language.autoSystem": "لغة النظام",
   "language.saveFailed": "تعذّر حفظ اللغة: {error}",
 
+  "viewer.monitor.confirm": "أرى الشاشة المحددة — تفعيل المؤشر",
   "viewer.stage": "الشاشة البعيدة. انقر للتحكم.",
   "viewer.locked.title": "الجهاز المضيف مقفل.",
   "viewer.locked.body": "انقر هنا أو اضغط مفتاحًا أو استخدم Ctrl+Alt+Del لإظهار شاشة تسجيل الدخول.",

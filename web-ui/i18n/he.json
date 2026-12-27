@@ -4,6 +4,7 @@
   "language.autoSystem": "שפת המערכת",
   "language.saveFailed": "לא ניתן לשמור את השפה: {error}",
 
+  "viewer.monitor.confirm": "אני רואה את המסך שנבחר — הפעלת הסמן",
   "viewer.stage": "מסך מרוחק. יש ללחוץ כדי לשלוט.",
   "viewer.locked.title": "המחשב המארח נעול.",
   "viewer.locked.body": "יש ללחוץ כאן, להקיש על מקש או להשתמש ב־Ctrl+Alt+Del כדי להציג את מסך הכניסה.",

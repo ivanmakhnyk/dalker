@@ -4,6 +4,7 @@
   "language.autoSystem": "Sistem dili",
   "language.saveFailed": "Dil kaydedilemedi: {error}",
 
+  "viewer.monitor.confirm": "Seçilen monitörü görüyorum — işaretçiyi etkinleştir",
   "viewer.stage": "Uzak ekran. Denetlemek için tıklayın.",
   "viewer.locked.title": "Ana bilgisayar kilitli.",
   "viewer.locked.body": "Oturum açma ekranını göstermek için buraya tıklayın, bir tuşa basın veya Ctrl+Alt+Del kullanın.",

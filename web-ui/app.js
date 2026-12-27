@@ -30,7 +30,39 @@ let hostEncoder = null; // the host's last "encoder" message: { name, hardware }
 // Which monitor the picture on the screen shows. Pointer input carries its generation, so the
 // host drops input aimed at a monitor it no longer streams.
 const frameGenerations = new FrameGenerations();
-const shownGeneration = () => frameGenerations.current(performance.now());
+let displayedGeneration = null;
+const shownGeneration = () => displayedGeneration;
+let confirmation = null;
+
+function updateMonitorInput() {
+  const next = frameGenerations.current(performance.now());
+  if (next !== displayedGeneration) {
+    cancelTouches();
+    displayedGeneration = next;
+  }
+  const pending = frameGenerations.pendingConfirmation();
+  if (pending === confirmation) return;
+  confirmation = pending;
+  $("confirm-monitor")?.remove();
+  if (!pending) return;
+  // A new button per announcement prevents a press started on an older prompt
+  // from acknowledging a different monitor on release.
+  const button = document.createElement("button");
+  button.id = "confirm-monitor";
+  button.textContent = tr("viewer.monitor.confirm");
+  button.addEventListener("pointerdown", e => e.stopPropagation());
+  button.addEventListener("click", () => {
+    frameGenerations.confirm(pending);
+    updateMonitorInput();
+    stage.focus({ preventScroll: true });
+  });
+  stage.append(button);
+}
+
+function resetMonitorInput() {
+  frameGenerations.reset();
+  updateMonitorInput();
+}
 let hintTimer = null;
 let hintFadeTimer = null;
 // Why the host ended the session: the reason of its "session_end" message, until the
@@ -433,7 +465,7 @@ async function connect() {
   openFilesChannel();
 
   pc.ontrack = (ev) => {
-    frameGenerations.reset();
+    resetMonitorInput();
     video.srcObject = ev.streams[0] || new MediaStream([ev.track]);
     video.play().catch(() => {});
   };
@@ -573,7 +605,7 @@ function resetStats() {
   last = { bytes: 0, ts: 0, lost: 0, recv: 0 };
   lastRtt = null;
   hostEncoder = null;
-  frameGenerations.reset();
+  resetMonitorInput();
   for (const id of ["s-res", "s-fps", "s-bitrate", "s-rtt", "s-loss", "s-codec", "s-encoder", "s-route"]) {
     $(id).textContent = "–";
     $(id).className = "";
@@ -801,7 +833,7 @@ const INPUT_TYPES = new Set(["mouse_move", "mouse_button", "wheel", "key", "text
 if (video.requestVideoFrameCallback) {
   const onFrame = (_, frame) => {
     frameGenerations.present(frame.rtpTimestamp, performance.now());
-    shownGeneration();
+    updateMonitorInput();
     video.requestVideoFrameCallback(onFrame);
   };
   video.requestVideoFrameCallback(onFrame);
@@ -933,6 +965,17 @@ function clearLongPress() {
   longPressTimer = null;
 }
 
+// A touch sequence, including the second tap of a drag, belongs to one screen.
+function cancelTouches() {
+  clearLongPress();
+  touches.clear();
+  touchGesture = null;
+  twoFinger = null;
+  lastTapAt = 0;
+  pendingMove = null;
+  hideTouchCursor();
+}
+
 function startLongPress(posFn) {
   clearLongPress();
   longPressTimer = setTimeout(() => {
@@ -955,6 +998,7 @@ function touchPairInfo() {
 
 function onTouchDown(e) {
   e.preventDefault();
+  if (shownGeneration() === null) return;
   focusStageUnlessTyping();
   wakeLockScreen();
   try { video.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1073,7 +1117,7 @@ function onTouchMove(e) {
 }
 
 function onTouchUp(e, cancelled = false) {
-  touches.delete(e.pointerId);
+  if (!touches.delete(e.pointerId)) return;
   clearLongPress();
   if (!cancelled && touchGesture && touchGesture.mode === "one" && !touchGesture.longPressed) {
     if (touchGesture.dragging || touchGesture.downSent) {
@@ -1442,6 +1486,7 @@ function onHostMessage(data) {
     renderSettings();
   } else if (msg.type === "monitor_frame") {
     frameGenerations.announce(msg.generation, msg.rtp, performance.now());
+    updateMonitorInput();
   } else if (msg.type === "encoder") {
     hostEncoder = { name: String(msg.name || ""), hardware: !!msg.hardware };
     renderEncoder();

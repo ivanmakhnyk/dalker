@@ -4,6 +4,7 @@
   "language.autoSystem": "Мова системи",
   "language.saveFailed": "Не вдалося зберегти мову: {error}",
 
+  "viewer.monitor.confirm": "Бачу вибраний монітор — увімкнути вказівник",
   "viewer.stage": "Віддалений екран. Клацніть, щоб керувати.",
   "viewer.locked.title": "Хост заблоковано.",
   "viewer.locked.body": "Клацніть тут, натисніть будь-яку клавішу або Ctrl+Alt+Del, щоб показати екран входу.",

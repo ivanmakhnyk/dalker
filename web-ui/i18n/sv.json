@@ -4,6 +4,7 @@
   "language.autoSystem": "Systemets språk",
   "language.saveFailed": "Språket kunde inte sparas: {error}",
 
+  "viewer.monitor.confirm": "Jag ser den valda skärmen — aktivera pekaren",
   "viewer.stage": "Fjärrskärm. Klicka för att styra.",
   "viewer.locked.title": "Värden är låst.",
   "viewer.locked.body": "Klicka här, tryck på en tangent eller använd Ctrl+Alt+Del för att visa inloggningsskärmen.",

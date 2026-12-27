@@ -57,12 +57,38 @@ test("timestamps wrap around", () => {
   assert.equal(g.current(7 * 3600 * 1000), 2);
 });
 
-test("browsers without picture timestamps wait instead", () => {
+test("elapsed time cannot confirm a monitor without timestamps", () => {
   const g = new FrameGenerations();
   g.present(undefined, 0);
-  g.announce(3, 1000, 0);
-  assert.equal(g.current(999), null);
-  assert.equal(g.current(1000), 3);
+  g.announce(0, 1000, 0);
+  assert.equal(g.current(10000), null);
+  g.confirm(g.pendingConfirmation());
+  assert.equal(g.current(10000), 0);
+  g.announce(1, 2000, 11000);
+  assert.equal(g.current(12000), null);
+  g.present(undefined, 13000);
+  assert.equal(g.current(21000), null);
+  g.confirm(g.pendingConfirmation());
+  assert.equal(g.current(21000), 1);
+});
+
+test("confirmation is tied to one announcement and stream", () => {
+  const g = new FrameGenerations();
+  g.present(undefined, 0);
+  g.announce(1, 1000, 0);
+  const old = g.pendingConfirmation();
+  g.announce(2, 2000, 10);
+  g.confirm(old);
+  assert.equal(g.current(20), null);
+  const pending = g.pendingConfirmation();
+  g.reset();
+  g.present(undefined, 30);
+  g.announce(2, 2000, 30);
+  g.confirm(pending);
+  assert.equal(g.current(40), null);
+  g.present(2000, 50);
+  assert.equal(g.current(50), 2);
+  assert.equal(g.pendingConfirmation(), null);
 });
 
 test("a new stream starts from nothing", () => {

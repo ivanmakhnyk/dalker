@@ -4,6 +4,7 @@
   "language.autoSystem": "System language",
   "language.saveFailed": "The language could not be saved: {error}",
 
+  "viewer.monitor.confirm": "I see the selected monitor — enable pointer",
   "viewer.stage": "Remote screen. Click to control.",
   "viewer.locked.title": "The host is locked.",
   "viewer.locked.body": "Click here, press a key or use Ctrl+Alt+Del to show the sign-in screen.",

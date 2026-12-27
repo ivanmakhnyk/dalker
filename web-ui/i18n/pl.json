@@ -4,6 +4,7 @@
   "language.autoSystem": "Język systemu",
   "language.saveFailed": "Nie udało się zapisać języka: {error}",
 
+  "viewer.monitor.confirm": "Widzę wybrany monitor — włącz wskaźnik",
   "viewer.stage": "Ekran zdalny. Kliknij, aby sterować.",
   "viewer.locked.title": "Host jest zablokowany.",
   "viewer.locked.body": "Kliknij tutaj, naciśnij dowolny klawisz lub użyj Ctrl+Alt+Del, aby wyświetlić ekran logowania.",

@@ -4,6 +4,7 @@
   "language.autoSystem": "सिस्टम की भाषा",
   "language.saveFailed": "भाषा सहेजी नहीं जा सकी: {error}",
 
+  "viewer.monitor.confirm": "मुझे चुना हुआ मॉनिटर दिख रहा है — पॉइंटर चालू करें",
   "viewer.stage": "रिमोट स्क्रीन। नियंत्रित करने के लिए क्लिक करें।",
   "viewer.locked.title": "होस्ट लॉक है।",
   "viewer.locked.body": "साइन-इन स्क्रीन दिखाने के लिए यहाँ क्लिक करें, कोई कुंजी दबाएँ या Ctrl+Alt+Del का उपयोग करें।",

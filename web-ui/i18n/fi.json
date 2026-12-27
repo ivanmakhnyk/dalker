@@ -4,6 +4,7 @@
   "language.autoSystem": "Järjestelmän kieli",
   "language.saveFailed": "Kieltä ei voitu tallentaa: {error}",
 
+  "viewer.monitor.confirm": "Näen valitun näytön — ota osoitin käyttöön",
   "viewer.stage": "Etänäyttö. Napsauta ohjataksesi.",
   "viewer.locked.title": "Isäntä on lukittu.",
   "viewer.locked.body": "Napsauta tästä, paina jotain näppäintä tai käytä Ctrl+Alt+Del-yhdistelmää kirjautumisnäkymän näyttämiseksi.",

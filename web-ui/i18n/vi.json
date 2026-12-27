@@ -4,6 +4,7 @@
   "language.autoSystem": "Ngôn ngữ của hệ thống",
   "language.saveFailed": "Không lưu được ngôn ngữ: {error}",
 
+  "viewer.monitor.confirm": "Tôi thấy màn hình đã chọn — bật con trỏ",
   "viewer.stage": "Màn hình từ xa. Nhấp để điều khiển.",
   "viewer.locked.title": "Máy chủ đang bị khóa.",
   "viewer.locked.body": "Nhấp vào đây, nhấn một phím hoặc dùng Ctrl+Alt+Del để hiện màn hình đăng nhập.",

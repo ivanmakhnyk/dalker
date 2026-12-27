@@ -4,6 +4,7 @@
   "language.autoSystem": "Sprache des Systems",
   "language.saveFailed": "Die Sprache konnte nicht gespeichert werden: {error}",
 
+  "viewer.monitor.confirm": "Ich sehe den ausgewählten Bildschirm — Mauszeiger aktivieren",
   "viewer.stage": "Entfernter Bildschirm. Zum Steuern klicken.",
   "viewer.locked.title": "Der Host ist gesperrt.",
   "viewer.locked.body": "Klicken Sie hier, drücken Sie eine Taste oder verwenden Sie Strg+Alt+Entf, um den Anmeldebildschirm anzuzeigen.",

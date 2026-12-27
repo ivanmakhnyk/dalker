@@ -4,6 +4,7 @@
   "language.autoSystem": "Lingua del sistema",
   "language.saveFailed": "Impossibile salvare la lingua: {error}",
 
+  "viewer.monitor.confirm": "Vedo il monitor selezionato — attiva il puntatore",
   "viewer.stage": "Schermo remoto. Fai clic per controllarlo.",
   "viewer.locked.title": "L’host è bloccato.",
   "viewer.locked.body": "Fai clic qui, premi un tasto o usa Ctrl+Alt+Canc per mostrare la schermata di accesso.",

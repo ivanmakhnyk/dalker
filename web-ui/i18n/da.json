@@ -4,6 +4,7 @@
   "language.autoSystem": "Systemets sprog",
   "language.saveFailed": "Sproget kunne ikke gemmes: {error}",
 
+  "viewer.monitor.confirm": "Jeg kan se den valgte skærm — aktivér markøren",
   "viewer.stage": "Fjernskærm. Klik for at styre.",
   "viewer.locked.title": "Værten er låst.",
   "viewer.locked.body": "Klik her, tryk på en tast, eller brug Ctrl+Alt+Del for at vise logonskærmen.",

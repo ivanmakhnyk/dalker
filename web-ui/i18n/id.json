@@ -4,6 +4,7 @@
   "language.autoSystem": "Bahasa sistem",
   "language.saveFailed": "Bahasa tidak dapat disimpan: {error}",
 
+  "viewer.monitor.confirm": "Saya melihat monitor yang dipilih — aktifkan penunjuk",
   "viewer.stage": "Layar jarak jauh. Klik untuk mengontrol.",
   "viewer.locked.title": "Host terkunci.",
   "viewer.locked.body": "Klik di sini, tekan tombol, atau gunakan Ctrl+Alt+Del untuk menampilkan layar masuk.",

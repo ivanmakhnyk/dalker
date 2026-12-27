@@ -4,6 +4,7 @@
   "language.autoSystem": "系统语言",
   "language.saveFailed": "无法保存语言：{error}",
 
+  "viewer.monitor.confirm": "已看到所选显示器 — 启用指针",
   "viewer.stage": "远程屏幕。点击即可控制。",
   "viewer.locked.title": "主机已锁定。",
   "viewer.locked.body": "点击此处、按任意键或使用 Ctrl+Alt+Del 显示登录屏幕。",

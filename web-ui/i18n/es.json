@@ -4,6 +4,7 @@
   "language.autoSystem": "Idioma del sistema",
   "language.saveFailed": "No se pudo guardar el idioma: {error}",
 
+  "viewer.monitor.confirm": "Veo el monitor seleccionado — activar el puntero",
   "viewer.stage": "Pantalla remota. Haz clic para controlarla.",
   "viewer.locked.title": "El equipo remoto está bloqueado.",
   "viewer.locked.body": "Haz clic aquí, pulsa una tecla o usa Ctrl+Alt+Supr para mostrar la pantalla de inicio de sesión.",

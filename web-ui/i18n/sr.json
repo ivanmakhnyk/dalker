@@ -4,6 +4,7 @@
   "language.autoSystem": "Језик система",
   "language.saveFailed": "Језик није могуће сачувати: {error}",
 
+  "viewer.monitor.confirm": "Видим изабрани монитор — омогући показивач",
   "viewer.stage": "Удаљени екран. Кликните за управљање.",
   "viewer.locked.title": "Домаћин је закључан.",
   "viewer.locked.body": "Кликните овде, притисните тастер или употребите Ctrl+Alt+Del да прикажете екран за пријаву.",

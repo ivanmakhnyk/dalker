@@ -554,7 +554,9 @@ channel opens and whenever that changes.
 The host sends `{"type":"monitor_frame","generation":2,"rtp":1234}` when the channel opens and
 whenever the frames it streams come from another monitor choice (`generation` counts monitor
 switches). `rtp` is the RTP timestamp of that choice's first frame: the message can overtake the
-video, so the viewer waits until it shows that frame or a later one. It then adds the
+video, so the viewer waits until it shows that frame or a later one. Browsers without frame
+timestamps require the user to confirm the visible monitor before enabling pointer input.
+Changing the displayed generation cancels active touch gestures. The viewer adds the
 `"generation"` to its `mouse_move`, `mouse_button` and `wheel` messages. The host drops pointer
 input aimed at a generation it no longer streams, and drops all pointer input after a switch until
 the new monitor's first frame is out. Messages without `"generation"` are accepted.
