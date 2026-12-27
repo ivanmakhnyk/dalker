@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "dalker-agent"
-version = "0.4.0-dev.7"
+version = "0.4.0-dev.8"
 dependencies = [
  "anyhow",
  "axum",
@@ -1056,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "dalker-core"
-version = "0.4.0-dev.7"
+version = "0.4.0-dev.8"
 dependencies = [
  "bytes",
  "serde",
@@ -1066,7 +1066,7 @@ dependencies = [
 
 [[package]]
 name = "dalker-mcp"
-version = "0.4.0-dev.7"
+version = "0.4.0-dev.8"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1087,7 +1087,7 @@ dependencies = [
 
 [[package]]
 name = "dalker-platform"
-version = "0.4.0-dev.7"
+version = "0.4.0-dev.8"
 dependencies = [
  "block2",
  "bytes",
@@ -1117,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "dalker-web"
-version = "0.4.0-dev.7"
+version = "0.4.0-dev.8"
 dependencies = [
  "anyhow",
  "argon2",
@@ -1139,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "dalker-webrtc"
-version = "0.4.0-dev.7"
+version = "0.4.0-dev.8"
 dependencies = [
  "anyhow",
  "bytes",
