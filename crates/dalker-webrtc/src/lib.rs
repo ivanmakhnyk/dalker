@@ -75,6 +75,20 @@ pub enum ControlMessage {
     /// Answered once everything sent before it has been applied (an AI agent waits for its
     /// input to land before it looks at the screen).
     Flush(std::sync::mpsc::Sender<()>),
+    /// The host switched to another monitor (`None` = the primary one); `generation` counts
+    /// switches. Input queued before it still belongs to the old monitor; pointer input after
+    /// it waits for the new monitor's first frame. Sent by the agent, never by a viewer.
+    SwitchMonitor {
+        monitor: Option<String>,
+        generation: u64,
+    },
+    /// Input from a viewer that says which monitor generation it was looking at (the last
+    /// `monitor_frame` message it got), so input aimed at a monitor no longer streamed is
+    /// dropped.
+    ViewerInput {
+        event: InputEvent,
+        generation: u64,
+    },
 }
 
 /// Why the host ends a session. [`Session::end`] tells the viewer before it closes, so the
@@ -517,6 +531,9 @@ impl WebRtcEngine {
 
         // The encoder the session uses, set by the encoder thread, for the viewer.
         let (active_tx, active_rx) = watch::channel::<Option<ActiveEncoder>>(None);
+        // The monitor generation of the last frame sent to the viewer, set by the encoder
+        // thread, for the viewer to tag its pointer input with.
+        let (shown_tx, shown_rx) = watch::channel::<Option<u64>>(None);
 
         // Control DataChannel → input worker; host clipboard → viewer; stream settings.
         // The "files" channel carries file transfers.
@@ -529,8 +546,10 @@ impl WebRtcEngine {
             let host_settings = host_settings.clone();
             let last_request = Arc::clone(&last_request);
             let active_rx = active_rx.clone();
+            let shown_rx = shown_rx.clone();
             pc.on_data_channel(Box::new(move |dc| {
                 let active_rx = active_rx.clone();
+                let shown_rx = shown_rx.clone();
                 let control = control.clone();
                 let control_dc = Arc::clone(&control_dc);
                 let clipboard = clipboard.clone();
@@ -600,7 +619,15 @@ impl WebRtcEngine {
                         }
                         match serde_json::from_slice::<InputEvent>(&msg.data) {
                             Ok(ev) => {
-                                let _ = control.send((id, ControlMessage::Input(ev.sanitized())));
+                                let ev = ev.sanitized();
+                                let msg = match seen_generation(&msg.data) {
+                                    Some(generation) => ControlMessage::ViewerInput {
+                                        event: ev,
+                                        generation,
+                                    },
+                                    None => ControlMessage::Input(ev),
+                                };
+                                let _ = control.send((id, msg));
                             }
                             Err(e) => tracing::debug!(session = id, "bad control message: {e}"),
                         }
@@ -608,9 +635,11 @@ impl WebRtcEngine {
                     }));
                     let dc2 = Arc::clone(&dc);
                     let active = active_rx.clone();
+                    let shown = shown_rx.clone();
                     dc.on_open(Box::new(move || {
                         Box::pin(async move {
                             tokio::spawn(forward_encoder(Arc::clone(&dc2), active));
+                            tokio::spawn(forward_monitor_frames(Arc::clone(&dc2), shown));
                             tokio::spawn(clipboard::forward_to_viewer(id, dc2, clipboard));
                         })
                     }));
@@ -762,6 +791,7 @@ impl WebRtcEngine {
                     id,
                     backend,
                     active_tx,
+                    shown_tx,
                     settings_rx,
                     frames,
                     track,
@@ -859,6 +889,36 @@ async fn forward_encoder(
     }
 }
 
+/// Tells the viewer the monitor generation of the frames it is sent, now and whenever it
+/// changes: `{"type":"monitor_frame","generation":2}`. The viewer tags its pointer input
+/// with it (see [`seen_generation`]). Ends with the channel or the encoder thread.
+async fn forward_monitor_frames(dc: Arc<RTCDataChannel>, mut shown: watch::Receiver<Option<u64>>) {
+    loop {
+        let current = *shown.borrow_and_update();
+        if let Some(generation) = current {
+            let msg = serde_json::json!({"type": "monitor_frame", "generation": generation});
+            if dc.ready_state() != RTCDataChannelState::Open
+                || dc.send_text(msg.to_string()).await.is_err()
+            {
+                return;
+            }
+        }
+        if shown.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// The monitor generation a viewer's input event says it was aimed at: its `generation`
+/// field, the last `monitor_frame` the viewer got. `None` from viewers that don't send it.
+fn seen_generation(data: &[u8]) -> Option<u64> {
+    #[derive(serde::Deserialize)]
+    struct Seen {
+        generation: Option<u64>,
+    }
+    serde_json::from_slice::<Seen>(data).ok()?.generation
+}
+
 /// Blocks this thread until `frames` holds a new frame or `timeout` passes.
 ///
 /// Doesn't use the async runtime's timer: the runtime can be shutting down while the
@@ -894,6 +954,7 @@ fn encode_loop(
     id: SessionId,
     backend: encoder::EncoderBackend,
     active: watch::Sender<Option<ActiveEncoder>>,
+    shown: watch::Sender<Option<u64>>,
     mut settings: watch::Receiver<EncoderSettings>,
     mut frames: FrameWatch,
     track: Arc<TrackLocalStaticSample>,
@@ -945,6 +1006,10 @@ fn encode_loop(
                     if let Err(e) = runtime.block_on(track.write_sample(&sample)) {
                         tracing::debug!(session = id, "write_sample: {e}");
                     }
+                    let generation = Some(frame.source.generation);
+                    if *shown.borrow() != generation {
+                        shown.send_replace(generation);
+                    }
                     encoded += 1;
                 }
                 Ok(None) => {}
@@ -972,6 +1037,18 @@ fn encode_loop(
 mod tests {
     use super::EndReason;
     use super::*;
+
+    #[test]
+    fn viewer_input_says_which_monitor_it_was_aimed_at() {
+        let tagged = br#"{"type":"mouse_move","x":0.5,"y":0.5,"generation":3}"#;
+        assert!(serde_json::from_slice::<InputEvent>(tagged).is_ok());
+        assert_eq!(seen_generation(tagged), Some(3));
+        assert_eq!(
+            seen_generation(br#"{"type":"mouse_move","x":0.5,"y":0.5}"#),
+            None
+        );
+        assert_eq!(seen_generation(br#"{"generation":"3"}"#), None);
+    }
 
     /// A STUN server on loopback that reports whatever address `ip` holds.
     async fn fake_stun(ip: Arc<std::sync::Mutex<std::net::IpAddr>>) -> u16 {

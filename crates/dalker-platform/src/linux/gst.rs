@@ -221,6 +221,7 @@ impl GstStream {
             format: PixelFormat::Bgra8,
             data,
             timestamp: self.start.elapsed(),
+            source: Default::default(),
         }))
     }
 }

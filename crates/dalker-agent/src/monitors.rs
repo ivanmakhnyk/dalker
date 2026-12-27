@@ -18,11 +18,19 @@ pub const MAX_MOCK_MONITORS: u32 = 4;
 
 type Lister = Box<dyn Fn() -> Vec<MonitorInfo> + Send + Sync>;
 
+/// The chosen monitor, and how many times the choice changed: frames and input are tied to
+/// the generation they belong to, so nothing meant for one monitor lands on another.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Selection {
+    /// `None` = the primary one.
+    pub id: Option<String>,
+    pub generation: u64,
+}
+
 pub struct Monitors {
     list: Lister,
     cache: Mutex<Option<(Instant, Vec<MonitorInfo>)>>,
-    /// The chosen monitor's id; `None` = the primary one.
-    selected: watch::Sender<Option<String>>,
+    selected: watch::Sender<Selection>,
 }
 
 impl Monitors {
@@ -48,7 +56,7 @@ impl Monitors {
         Self {
             list,
             cache: Mutex::new(None),
-            selected: watch::channel(None).0,
+            selected: watch::channel(Selection::default()).0,
         }
     }
 
@@ -71,14 +79,19 @@ impl Monitors {
         self.list()
     }
 
-    /// Follows the choice (for the capture and input threads).
-    pub fn subscribe(&self) -> watch::Receiver<Option<String>> {
+    /// Follows the choice (for the capture thread).
+    pub fn subscribe(&self) -> watch::Receiver<Selection> {
         self.selected.subscribe()
     }
 
-    /// Chooses the monitor called `id` (`None` or `"primary"` = the primary one). `Ok(true)`
-    /// when that changed what is streamed.
-    pub fn select(&self, id: Option<&str>) -> Result<bool, String> {
+    /// The choice now.
+    pub fn selection(&self) -> Selection {
+        self.selected.borrow().clone()
+    }
+
+    /// Chooses the monitor called `id` (`None` or `"primary"` = the primary one). The new
+    /// selection when that changed what is streamed, `None` when it was chosen already.
+    pub fn select(&self, id: Option<&str>) -> Result<Option<Selection>, String> {
         let mut id = id
             .map(str::trim)
             .filter(|id| !id.is_empty() && *id != "primary");
@@ -103,24 +116,29 @@ impl Monitors {
             }
         }
         let id = id.map(str::to_owned);
-        Ok(self.selected.send_if_modified(|cur| {
-            if *cur == id {
+        let mut changed = None;
+        self.selected.send_if_modified(|cur| {
+            if cur.id == id {
                 return false;
             }
+            cur.id = id.clone();
+            cur.generation += 1;
             tracing::info!(
                 monitor = id.as_deref().unwrap_or("primary"),
+                generation = cur.generation,
                 "streamed monitor chosen"
             );
-            *cur = id;
+            changed = Some(cur.clone());
             true
-        }))
+        });
+        Ok(changed)
     }
 
     /// For the host's info: every monitor, and the one streamed now (`null` when there is
     /// nothing to choose).
     pub fn info(&self) -> serde_json::Value {
         let list = self.list();
-        let chosen = self.selected.borrow().clone();
+        let chosen = self.selected.borrow().id.clone();
         let streamed = MonitorInfo::pick(&list, chosen.as_deref()).map(|m| m.id.clone());
         serde_json::json!({
             "monitors": list,
@@ -170,26 +188,29 @@ mod tests {
         let m = Monitors::mock(2, 1280, 720);
         let mut rx = m.subscribe();
         assert_eq!(m.info()["monitor"], "mock-1", "the primary one by default");
-        assert_eq!(m.select(Some("mock-2")), Ok(true));
+        let chosen = m.select(Some("mock-2")).unwrap().expect("changed");
+        assert_eq!(chosen.id.as_deref(), Some("mock-2"));
+        assert_eq!(chosen.generation, 1);
         assert!(rx.has_changed().unwrap());
-        assert_eq!(*rx.borrow_and_update(), Some("mock-2".into()));
+        assert_eq!(*rx.borrow_and_update(), chosen);
         assert_eq!(m.info()["monitor"], "mock-2");
-        assert_eq!(m.select(Some("mock-2")), Ok(false), "no change");
+        assert_eq!(m.select(Some("mock-2")), Ok(None), "no change");
         assert!(m
             .select(Some("HDMI-9"))
             .unwrap_err()
             .contains("\"mock-1\", \"mock-2\""));
-        assert_eq!(m.select(Some("primary")), Ok(true));
-        assert_eq!(*rx.borrow_and_update(), None);
+        let back = m.select(Some("primary")).unwrap().expect("changed");
+        assert_eq!((back.id, back.generation), (None, 2));
+        assert_eq!(rx.borrow_and_update().id, None);
         assert_eq!(
             m.select(Some("mock-1")),
-            Ok(false),
+            Ok(None),
             "the primary one by name"
         );
         assert_eq!(m.info()["monitors"][1]["x"], 1280);
         assert_eq!(m.info()["monitors"][2]["id"], ALL_MONITORS);
         assert_eq!(m.info()["monitors"][2]["width"], 2560);
-        assert_eq!(m.select(Some(ALL_MONITORS)), Ok(true));
+        assert_eq!(m.select(Some(ALL_MONITORS)).unwrap().unwrap().generation, 3);
         assert_eq!(m.info()["monitor"], ALL_MONITORS);
     }
 
@@ -201,6 +222,6 @@ mod tests {
             m.select(Some("mock-2")).unwrap_err(),
             "this host has no other monitor to show"
         );
-        assert_eq!(m.select(None), Ok(false));
+        assert_eq!(m.select(None), Ok(None));
     }
 }

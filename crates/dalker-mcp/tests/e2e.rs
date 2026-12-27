@@ -3,19 +3,19 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::Engine;
 use dalker_core::files::FileAccessFactory;
 use dalker_core::{
-    Clipboard, FileAccess, InputEvent, InputInjector, InputTracker, MockCapturer, MockClipboard,
-    MockInjector, MouseButton, RawFrame, ScreenCapturer,
+    Clipboard, FileAccess, FrameSource, InputEvent, InputInjector, InputTracker, MockCapturer,
+    MockClipboard, MockInjector, MouseButton, RawFrame, ScreenCapturer,
 };
 use dalker_mcp::tokens::{self, parse_scopes};
 use dalker_mcp::{
-    BoxFuture, DesktopHandle, FrameWatch, HostCommand, McpConfig, McpServer, TokenStore,
+    BoxFuture, DesktopHandle, FrameWatch, HostCommand, McpConfig, McpServer, RateLimits, TokenStore,
 };
 use rmcp::model::{CallToolRequestParams, CallToolResult, ContentBlock};
 use rmcp::service::RunningService;
@@ -40,6 +40,13 @@ struct MockDesktop {
     file_home: Mutex<Option<PathBuf>>,
     /// Two pretend monitors, "left" (primary) and "right"; `None` = the primary one.
     monitor: Mutex<Option<String>>,
+    /// Counts monitor switches: input goes to the monitor of this generation.
+    generation: AtomicU64,
+    /// The generation stamped on captured frames. Behind `generation` while the capture
+    /// still delivers frames of the monitor shown before a switch.
+    captured: AtomicU64,
+    /// Captured frames come out malformed (their encoding fails).
+    malformed: AtomicBool,
 }
 
 impl MockDesktop {
@@ -56,6 +63,9 @@ impl MockDesktop {
             commands: Mutex::default(),
             file_home: Mutex::new(None),
             monitor: Mutex::new(None),
+            generation: AtomicU64::new(0),
+            captured: AtomicU64::new(0),
+            malformed: AtomicBool::new(false),
         });
         let weak = Arc::downgrade(&me);
         let paired = injector.clone();
@@ -67,7 +77,14 @@ impl MockDesktop {
                     std::thread::sleep(Duration::from_millis(20));
                     continue;
                 }
-                if let Ok(Some(f)) = cap.next_frame(Duration::from_millis(50)) {
+                if let Ok(Some(mut f)) = cap.next_frame(Duration::from_millis(50)) {
+                    f.source = FrameSource {
+                        generation: me.captured.load(Ordering::SeqCst),
+                        monitor: me.monitor.lock().unwrap().as_deref().map(Into::into),
+                    };
+                    if me.malformed.load(Ordering::SeqCst) {
+                        f.data.truncate(16);
+                    }
                     me.frames.send_replace(Some(Arc::new(f)));
                 }
             }
@@ -77,6 +94,19 @@ impl MockDesktop {
 
     fn apply(&self, ev: &InputEvent) {
         let _ = self.injector.lock().unwrap().inject(ev);
+    }
+
+    /// Switches to the monitor `id` while the capture keeps delivering frames of the old
+    /// one, as when a switch lands between a frame's capture and its screenshot.
+    fn switch_behind_the_capture(&self, id: Option<&str>) {
+        *self.monitor.lock().unwrap() = id.map(str::to_owned);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The capture catches up with the last switch.
+    fn capture_catches_up(&self) {
+        self.captured
+            .store(self.generation.load(Ordering::SeqCst), Ordering::SeqCst);
     }
 }
 
@@ -91,8 +121,14 @@ impl DesktopHandle for MockDesktop {
         if !matches!(id, None | Some("left" | "right")) {
             return Err("no such monitor".into());
         }
-        *self.monitor.lock().unwrap() = id.filter(|m| *m != "left").map(str::to_owned);
-        self.frames.send_replace(None);
+        let id = id.filter(|m| *m != "left").map(str::to_owned);
+        let mut monitor = self.monitor.lock().unwrap();
+        if *monitor != id {
+            *monitor = id;
+            let g = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+            self.captured.store(g, Ordering::SeqCst);
+            self.frames.send_replace(None);
+        }
         Ok(())
     }
     fn current_monitor(&self) -> Option<String> {
@@ -103,6 +139,9 @@ impl DesktopHandle for MockDesktop {
                 .clone()
                 .unwrap_or_else(|| "left".into()),
         )
+    }
+    fn monitor_generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
     }
     fn open_viewer(&self) -> Result<u64, String> {
         self.viewers.fetch_add(1, Ordering::SeqCst);
@@ -521,6 +560,157 @@ async fn screenshots_switch_monitors_and_the_mouse_follows() {
         "{}",
         text(&r)
     );
+}
+
+/// A frame captured before a switch keeps its monitor through encoding: a screenshot of the
+/// old monitor never places the mouse on the new one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screenshot_of_one_monitor_never_clicks_on_another() {
+    let (secret, rec) = token("e2e", "view,input");
+    let host = start(vec![rec]).await;
+    let client = connect(&host.url, &secret).await;
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+
+    // The host switches to "right" while the capture still delivers frames of "left".
+    host.desktop.switch_behind_the_capture(Some("right"));
+    let before = host.injector.events().len();
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+    for (tool, args) in [
+        ("click", serde_json::json!({"x": 10, "y": 10})),
+        ("mouse_move", serde_json::json!({"x": 10, "y": 10})),
+        (
+            "scroll",
+            serde_json::json!({"direction": "down", "x": 10, "y": 10}),
+        ),
+    ] {
+        let r = call(&client, tool, args).await;
+        assert!(!ok(&r), "{tool} on a screenshot of the old monitor");
+        assert!(text(&r).contains("another monitor"), "{}", text(&r));
+    }
+    let r = call(
+        &client,
+        "screenshot",
+        serde_json::json!({"region": {"x": 0, "y": 0, "w": 10, "h": 10}}),
+    )
+    .await;
+    assert!(ok(&r), "a region of the frame shown: {}", text(&r));
+    assert_eq!(
+        host.injector.events().len(),
+        before,
+        "nothing reached the host"
+    );
+
+    // Its first frame of "right": a screenshot of it lets the mouse act again.
+    host.desktop.capture_catches_up();
+    wait_for_generation(&host.desktop, 1).await;
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(ok(&r), "{}", text(&r));
+}
+
+/// Waits until the published frame was captured under monitor generation `g`.
+async fn wait_for_generation(desktop: &MockDesktop, g: u64) {
+    let mut frames = desktop.frames();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        frames.wait_for(|f| f.as_ref().is_some_and(|f| f.source.generation == g)),
+    )
+    .await
+    .expect("a frame of the new monitor")
+    .unwrap();
+}
+
+/// A monitor switch whose screenshot was refused or failed still keeps the mouse off the
+/// new monitor until a full screenshot of it succeeds.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_mouse_waits_for_a_screenshot_of_the_chosen_monitor() {
+    let (secret, rec) = token("e2e", "view,input");
+    let one_shot = McpConfig {
+        limits: RateLimits {
+            screenshot_burst: 1.0,
+            screenshots_per_sec: 0.001,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let host = start_with(vec![rec], one_shot).await;
+    let client = connect(&host.url, &secret).await;
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+
+    let r = call(
+        &client,
+        "screenshot",
+        serde_json::json!({"display": "right"}),
+    )
+    .await;
+    assert!(!ok(&r) && text(&r).contains("rate limit"), "{}", text(&r));
+    assert_eq!(host.desktop.current_monitor().as_deref(), Some("right"));
+    let before = host.injector.events().len();
+    for (tool, args) in [
+        ("click", serde_json::json!({"x": 10, "y": 10})),
+        ("mouse_move", serde_json::json!({"x": 10, "y": 10})),
+        ("scroll", serde_json::json!({"direction": "down"})),
+    ] {
+        let r = call(&client, tool, args).await;
+        assert!(!ok(&r), "{tool} after the refused screenshot");
+        assert!(text(&r).contains("full screenshot"), "{}", text(&r));
+    }
+    assert_eq!(
+        host.injector.events().len(),
+        before,
+        "nothing reached the host"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_screenshot_of_the_chosen_monitor_keeps_the_mouse_off_it() {
+    let (secret, rec) = token("e2e", "view,input");
+    let host = start(vec![rec]).await;
+    let client = connect(&host.url, &secret).await;
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+
+    host.desktop.malformed.store(true, Ordering::SeqCst);
+    let r = call(
+        &client,
+        "screenshot",
+        serde_json::json!({"display": "right"}),
+    )
+    .await;
+    assert!(!ok(&r) && text(&r).contains("malformed"), "{}", text(&r));
+    let before = host.injector.events().len();
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(!ok(&r), "click after the failed screenshot");
+    assert!(text(&r).contains("full screenshot"), "{}", text(&r));
+    assert_eq!(
+        host.injector.events().len(),
+        before,
+        "nothing reached the host"
+    );
+
+    host.desktop.malformed.store(false, Ordering::SeqCst);
+    let mut frames = host.desktop.frames();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        frames.wait_for(|f| f.as_ref().is_some_and(|f| f.is_consistent())),
+    )
+    .await
+    .expect("a well-formed frame")
+    .unwrap();
+    let region = serde_json::json!({"region": {"x": 0, "y": 0, "w": 10, "h": 10}});
+    let r = call(&client, "screenshot", region).await;
+    assert!(!ok(&r), "a region of the new monitor doesn't count");
+    assert!(text(&r).contains("full screenshot"), "{}", text(&r));
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(!ok(&r), "{}", text(&r));
+    let r = call(&client, "screenshot", serde_json::json!({})).await;
+    assert!(ok(&r), "{}", text(&r));
+    let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
+    assert!(ok(&r), "{}", text(&r));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -125,6 +125,7 @@ impl ScreenCapturer for CompositeCapturer {
                     format: PixelFormat::Bgra8,
                     data: Bytes::copy_from_slice(&self.canvas),
                     timestamp: self.start.elapsed(),
+                    source: Default::default(),
                 }));
             }
             let left = deadline.saturating_duration_since(Instant::now());

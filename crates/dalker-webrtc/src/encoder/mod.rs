@@ -418,6 +418,7 @@ mod tests {
             format: PixelFormat::Bgra8,
             data: Bytes::from(bgra.repeat((w * h) as usize)),
             timestamp: Duration::ZERO,
+            source: Default::default(),
         }
     }
 

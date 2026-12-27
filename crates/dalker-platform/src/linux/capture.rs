@@ -414,6 +414,7 @@ impl ScreenCapturer for X11Capturer {
             format: PixelFormat::Bgra8,
             data: Bytes::from(data),
             timestamp: self.start.elapsed(),
+            source: Default::default(),
         }))
     }
 }

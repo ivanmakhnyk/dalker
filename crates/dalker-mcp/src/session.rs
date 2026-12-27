@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dalker_core::{InputEvent, NormPoint, RawFrame};
+use dalker_core::{FrameSource, InputEvent, NormPoint, RawFrame};
 
 use crate::screen::{self, Format, Frame, Region, Shot};
 use crate::{DesktopHandle, FrameWatch, HostCommand};
@@ -99,9 +99,12 @@ pub(crate) struct State {
     fresh: bool,
     /// Size of the last full screenshot: what the model's coordinates refer to.
     pub frame: Option<Frame>,
-    /// The monitor that screenshot showed. Mouse tools refuse to act on another one (a
-    /// viewer chose it since), whose pixels the model has not seen.
-    frame_monitor: Option<String>,
+    /// The monitor choice that screenshot's frame was captured under. Mouse tools refuse to
+    /// act once the host has switched to another monitor, whose pixels the model has not seen.
+    frame_source: Option<FrameSource>,
+    /// Set when this session chose another monitor; mouse tools refuse until a full
+    /// screenshot succeeds (one that was refused or failed doesn't count).
+    needs_screenshot: bool,
     /// `max_width` of the last full screenshot, reused by `screenshot_after`.
     pub max_width: u32,
     input: Bucket,
@@ -122,7 +125,8 @@ impl Session {
             closed: Arc::clone(&closed),
             fresh: false,
             frame: None,
-            frame_monitor: None,
+            frame_source: None,
+            needs_screenshot: false,
             max_width: screen::DEFAULT_MAX_WIDTH,
             input: Bucket::new(limits.input_per_sec, limits.input_burst),
             shots: Bucket::new(limits.screenshots_per_sec, limits.screenshot_burst),
@@ -286,24 +290,37 @@ impl State {
         x: f64,
         y: f64,
     ) -> Result<NormPoint, String> {
-        if self.frame.is_some() {
-            let now = desktop.current_monitor();
-            if now != self.frame_monitor {
-                return Err(format!(
-                    "the host shows another monitor now ({}) than in your last screenshot; take a \
-                     screenshot before using the mouse",
-                    now.as_deref().unwrap_or("the primary one")
-                ));
-            }
-        }
+        self.mouse_allowed(desktop)?;
         self.coordinate_frame(desktop).await?.to_norm(x, y)
     }
 
-    /// Forgets the coordinate frame, so the next full screenshot sets a new one (another
-    /// monitor was chosen).
-    pub(crate) fn forget_frame(&mut self) {
-        self.frame = None;
-        self.frame_monitor = None;
+    /// Refuses mouse input while the host shows another monitor than the model last saw.
+    pub(crate) fn mouse_allowed(&self, desktop: &dyn DesktopHandle) -> Result<(), String> {
+        if self.needs_screenshot {
+            return Err(
+                "you chose another monitor; take a full screenshot of it before using the \
+                        mouse"
+                    .into(),
+            );
+        }
+        if let Some(seen) = self.frame_source.as_ref().filter(|_| self.frame.is_some()) {
+            if seen.generation != desktop.monitor_generation() {
+                return Err(format!(
+                    "the host shows another monitor now ({}) than in your last screenshot; take a \
+                     screenshot before using the mouse",
+                    desktop
+                        .current_monitor()
+                        .as_deref()
+                        .unwrap_or("the primary one")
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// This session chose another monitor: mouse tools wait for a full screenshot of it.
+    pub(crate) fn require_screenshot(&mut self) {
+        self.needs_screenshot = true;
     }
 
     /// Takes a screenshot. A full one becomes the new coordinate frame; a region does not.
@@ -316,14 +333,12 @@ impl State {
     ) -> Result<(Shot, String), String> {
         self.take_screenshot()?;
         let raw = self.latest_frame(desktop).await?;
-        self.encode_raw_frame(desktop, raw, max_width, format, region)
-            .await
+        self.encode_raw_frame(raw, max_width, format, region).await
     }
 
     /// Encodes a given `RawFrame` as a screenshot and updates the coordinate frame when `region` is `None`.
     pub(crate) async fn encode_raw_frame(
         &mut self,
-        desktop: &dyn DesktopHandle,
         raw: Arc<RawFrame>,
         max_width: u32,
         format: Option<Format>,
@@ -331,8 +346,21 @@ impl State {
     ) -> Result<(Shot, String), String> {
         let max_width = max_width.clamp(screen::MIN_MAX_WIDTH, screen::MAX_MAX_WIDTH);
         let (nw, nh) = (raw.width, raw.height);
+        // The frame's monitor travels with it: a switch while it is encoded can't relabel it.
+        let source = raw.source.clone();
         let native = match region {
             Some(r) => {
+                // A region is cut by the last full screenshot's coordinates, which only fit
+                // frames of the same monitor.
+                let other = self
+                    .frame_source
+                    .as_ref()
+                    .is_some_and(|f| f.generation != source.generation);
+                if self.needs_screenshot || (self.frame.is_some() && other) {
+                    return Err("the host shows another monitor than in your last full \
+                                screenshot; take a full screenshot first"
+                        .into());
+                }
                 let frame = match self.frame {
                     Some(f) => f,
                     None => Frame::fit(nw, nh, screen::DEFAULT_MAX_WIDTH),
@@ -365,7 +393,8 @@ impl State {
                     width: shot.width,
                     height: shot.height,
                 });
-                self.frame_monitor = desktop.current_monitor();
+                self.frame_source = Some(source);
+                self.needs_screenshot = false;
                 self.max_width = max_width;
                 let scale = nw as f64 / shot.width as f64;
                 format!(

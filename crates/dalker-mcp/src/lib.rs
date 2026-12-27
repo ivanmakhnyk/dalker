@@ -78,6 +78,12 @@ pub trait DesktopHandle: Send + Sync + 'static {
     fn current_monitor(&self) -> Option<String> {
         None
     }
+    /// Counts monitor switches; input goes to the monitor of this generation. Frames carry
+    /// the generation they were captured under (`RawFrame::source`), so a screenshot of one
+    /// monitor never places the mouse on another.
+    fn monitor_generation(&self) -> u64 {
+        0
+    }
     /// Subscribes to captured frames.
     fn frames(&self) -> FrameWatch;
     /// False while frames must not be served (the border can't be shown).

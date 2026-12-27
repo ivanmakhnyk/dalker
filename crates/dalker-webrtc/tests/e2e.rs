@@ -135,10 +135,14 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
     let (msg_tx, mut msg_rx) = mpsc::unbounded_channel::<serde_json::Value>();
     // The encoder message comes whenever the encoder starts, so it has its own queue.
     let (enc_tx, mut enc_rx) = mpsc::unbounded_channel::<serde_json::Value>();
+    // So does the monitor generation of the frames sent.
+    let (mon_tx, mut mon_rx) = mpsc::unbounded_channel::<serde_json::Value>();
     dc.on_message(Box::new(move |m| {
         if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&m.data) {
             let _ = if v["type"] == "encoder" {
                 enc_tx.send(v)
+            } else if v["type"] == "monitor_frame" {
+                mon_tx.send(v)
             } else {
                 msg_tx.send(v)
             };
@@ -209,6 +213,15 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
         enc,
         serde_json::json!({"type": "encoder", "name": "OpenH264", "hardware": false})
     );
+    // ...and which monitor generation its frames show, to tag its pointer input with.
+    let shown = timeout(Duration::from_secs(5), mon_rx.recv())
+        .await
+        .expect("monitor_frame message")
+        .unwrap();
+    assert_eq!(
+        shown,
+        serde_json::json!({"type": "monitor_frame", "generation": 0})
+    );
     dc.send_text(
         r#"{"type":"mouse_button","button":"left","down":true,"x":0.25,"y":2.0}"#.to_string(),
     )
@@ -242,6 +255,23 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
         .unwrap();
     assert!(
         matches!(second, ControlMessage::Input(InputEvent::Key { ref code, down: true }) if code == "KeyA")
+    );
+    dc.send_text(r#"{"type":"mouse_move","x":0.5,"y":0.5,"generation":0}"#.to_string())
+        .await
+        .unwrap();
+    let (_, tagged) = timeout(Duration::from_secs(5), control_rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(
+            tagged,
+            ControlMessage::ViewerInput {
+                event: InputEvent::MouseMove { .. },
+                generation: 0
+            }
+        ),
+        "{tagged:?}"
     );
 
     // Clipboard: the status comes first, then host changes; viewer text reaches the agent

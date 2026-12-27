@@ -27,7 +27,7 @@ pub use clipboard::{Clipboard, ClipboardError, MockClipboard, MAX_CLIPBOARD_BYTE
 pub use composite::CompositeCapturer;
 pub use error::{CaptureError, InputError, PlatformError};
 pub use files::{FileAccess, FileAccessFactory, FileEntry};
-pub use frame::{DisplayInfo, MonitorInfo, PixelFormat, RawFrame, ALL_MONITORS};
+pub use frame::{DisplayInfo, FrameSource, MonitorInfo, PixelFormat, RawFrame, ALL_MONITORS};
 pub use input::{InputEvent, InputTracker, MouseButton, NormPoint};
 pub use mock::{MockCapturer, MockInjector};
 pub use traits::{InputInjector, ScreenCapturer, ViewerIndicator};

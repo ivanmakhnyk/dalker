@@ -544,7 +544,7 @@ impl DalkerTools {
             let wanted = (display != "primary").then_some(display.as_str());
             if desktop.current_monitor().as_deref() != wanted {
                 tri!(desktop.select_monitor(wanted));
-                state.forget_frame();
+                state.require_screenshot();
             }
         }
         let max = p.max_width.unwrap_or(screen::DEFAULT_MAX_WIDTH);
@@ -786,7 +786,11 @@ impl DalkerTools {
         tri!(state.take_input());
         let at = match (p.x, p.y) {
             (Some(x), Some(y)) => Some(tri!(state.point(session.desktop().as_ref(), x, y).await)),
-            (None, None) => None,
+            (None, None) => {
+                // The wheel turns under the pointer, on the monitor shown now.
+                tri!(state.mouse_allowed(session.desktop().as_ref()));
+                None
+            }
             _ => return fail("give both x and y, or neither"),
         };
         // 120 per notch, positive = down/right, as a browser WheelEvent (no natural-scroll flip).
@@ -1081,11 +1085,7 @@ impl DalkerTools {
                 ImageFormat::Jpeg => Format::Jpeg,
                 ImageFormat::Png => Format::Png,
             });
-            let (shot, text) = tri!(
-                state
-                    .encode_raw_frame(desktop.as_ref(), frame, max, format, None)
-                    .await
-            );
+            let (shot, text) = tri!(state.encode_raw_frame(frame, max, format, None).await);
             content.push(ContentBlock::text(text));
             content.push(image(&shot));
         }

@@ -68,6 +68,17 @@ impl MonitorInfo {
     }
 }
 
+/// Which monitor choice a frame was captured under. Set by the agent when it publishes the
+/// frame (capturers leave the default), so input and AI agents can tell a frame of the
+/// monitor shown before a switch from one of the monitor shown after it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrameSource {
+    /// Counts monitor switches since the agent started; 0 until the first one.
+    pub generation: u64,
+    /// The chosen monitor's id (`None` = the primary one).
+    pub monitor: Option<std::sync::Arc<str>>,
+}
+
 /// An uncompressed, top-down frame.
 ///
 /// `data` is reference counted ([`Bytes`]) so one capture can be fanned out to
@@ -82,6 +93,8 @@ pub struct RawFrame {
     pub data: Bytes,
     /// Monotonic capture time relative to the capturer's start.
     pub timestamp: Duration,
+    /// The monitor choice it was captured under (see [`FrameSource`]).
+    pub source: FrameSource,
 }
 
 impl RawFrame {

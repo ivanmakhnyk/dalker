@@ -133,6 +133,7 @@ fn copy_frame(sample: &CMSampleBuffer, start: Instant) -> Option<RawFrame> {
         format: PixelFormat::Bgra8,
         data: data?,
         timestamp: start.elapsed(),
+        source: Default::default(),
     })
 }
 

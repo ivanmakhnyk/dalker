@@ -212,6 +212,7 @@ impl MockCapturer {
             format: PixelFormat::Bgra8,
             data: Bytes::from(buf),
             timestamp: t,
+            source: Default::default(),
         }
     }
 }

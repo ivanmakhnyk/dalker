@@ -546,6 +546,12 @@ Clipboard text is split into parts of 8192 characters (`"more": true` on every p
 The host also sends `{"type":"clipboard_status","available":true,"backend":"windows"}` when the
 channel opens and whenever that changes.
 
+The host sends `{"type":"monitor_frame","generation":2}` when the channel opens and whenever the
+frames it streams come from another monitor choice (`generation` counts monitor switches). The
+viewer adds that `"generation"` to its `mouse_move`, `mouse_button` and `wheel` messages; the host
+drops pointer input aimed at a generation it no longer streams, and holds all pointer input after a
+switch until the new monitor's first frame is out. Messages without `"generation"` are accepted.
+
 When the host ends a session it first sends `{"type":"session_end","reason":"..."}`, so the viewer
 can say why: `password_changed` (the access password was changed on the host; sign in again),
 `signed_out` (the sign-in that started the stream was signed out, from another tab for

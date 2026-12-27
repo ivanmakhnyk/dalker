@@ -27,6 +27,9 @@ let statusKey = "viewer.status.disconnected";
 let statusParams = {};
 let lastRtt = null;
 let hostEncoder = null; // the host's last "encoder" message: { name, hardware }
+// The monitor generation of the frames the host is sending (its last "monitor_frame" message).
+// Pointer input carries it, so the host drops input aimed at a monitor it no longer streams.
+let shownGeneration = null;
 let hintTimer = null;
 let hintFadeTimer = null;
 // Why the host ended the session: the reason of its "session_end" message, until the
@@ -552,6 +555,7 @@ function resetStats() {
   last = { bytes: 0, ts: 0, lost: 0, recv: 0 };
   lastRtt = null;
   hostEncoder = null;
+  shownGeneration = null;
   for (const id of ["s-res", "s-fps", "s-bitrate", "s-rtt", "s-loss", "s-codec", "s-encoder", "s-route"]) {
     $(id).textContent = "–";
     $(id).className = "";
@@ -776,8 +780,10 @@ document.addEventListener("fullscreenchange", () => {
 
 let lastInputAt = Date.now(); // for "Prevent host sleep"
 const INPUT_TYPES = new Set(["mouse_move", "mouse_button", "wheel", "key", "text"]);
+const POINTER_TYPES = new Set(["mouse_move", "mouse_button", "wheel"]);
 function send(msg) {
   if (!dc || dc.readyState !== "open") return;
+  if (shownGeneration !== null && POINTER_TYPES.has(msg.type)) msg = { ...msg, generation: shownGeneration };
   dc.send(JSON.stringify(msg));
   if (INPUT_TYPES.has(msg.type)) lastInputAt = Date.now();
 }
@@ -1404,6 +1410,8 @@ function onHostMessage(data) {
       sendStreamSettings();
     }
     renderSettings();
+  } else if (msg.type === "monitor_frame") {
+    if (Number.isSafeInteger(msg.generation)) shownGeneration = msg.generation;
   } else if (msg.type === "encoder") {
     hostEncoder = { name: String(msg.name || ""), hardware: !!msg.hardware };
     renderEncoder();
