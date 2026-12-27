@@ -156,7 +156,8 @@ pub struct Cli {
     #[arg(long, env = "DALKER_PUBLIC_IP", value_delimiter = ',')]
     pub public_ip: Vec<String>,
 
-    /// STUN/TURN server URL, e.g. stun:stun.l.google.com:19302. Repeatable.
+    /// STUN/TURN server URL, e.g. stun:stun.l.google.com:19302. Repeatable; replaces the
+    /// default public servers (Cloudflare, then Google and others). `off`: LAN only.
     #[arg(long, env = "DALKER_STUN", value_delimiter = ',')]
     pub stun: Vec<String>,
 

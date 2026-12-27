@@ -101,6 +101,8 @@ pub struct Saved {
     pub stream: crate::stream::Limits,
     /// Whether the file sets any stream limit (the window's "Custom stream limits" switch).
     pub stream_custom: bool,
+    /// `DALKER_STUN`: the public STUN servers, the file's own, or off.
+    pub stun: crate::stun::Stun,
     pub tokens: Vec<TokenRecord>,
     /// The tokens themselves, by id, for those made since they are kept (copy again later).
     pub secrets: std::collections::BTreeMap<String, String>,
@@ -154,6 +156,7 @@ impl Saved {
                 &[],
             ),
             stream_custom: crate::stream::KEYS.iter().any(|k| get(k).is_some()),
+            stun: crate::stun::Stun::from_value(get(crate::stun::KEY)),
             password_set: get(KEY_PASSWORD_HASH).is_some_and(|v| !v.is_empty())
                 || get(KEY_PASSWORD).is_some_and(|v| !v.is_empty()),
             secrets: pairs
@@ -316,6 +319,11 @@ mod tests {
             }
         );
         assert!(s.stream_custom);
+        assert_eq!(s.stun, crate::stun::Stun::Default);
+        assert_eq!(
+            Saved::parse("DALKER_STUN=off\n").stun,
+            crate::stun::Stun::Off
+        );
     }
 
     #[test]

@@ -45,6 +45,11 @@ DALKER_UDP_PORT=8443
 # Extra address(es) to advertise as ICE host candidates (NAT 1:1, port forwards), comma-separated
 DALKER_PUBLIC_IP=203.0.113.10
 
+# STUN/TURN servers, comma-separated, in place of the default public STUN servers
+# (stun.cloudflare.com, then stun.l.google.com, stun.nextcloud.com:443, global.stun.twilio.com
+# and stun1-4.l.google.com). `off` = LAN only. Dalker Settings switches between the defaults and off.
+#DALKER_STUN=off
+
 # Stream limits for every viewer (Dalker Settings writes these): the most frame rate (1-120),
 # the H.264 bitrate in kbit/s (250-100000), and the width wider screens are scaled down to
 # (0 = always native). Viewers can choose less in their own settings.
@@ -102,8 +107,8 @@ Settings); a flag wins over the file, and the agent then doesn't follow the file
 | `--max-width` (`DALKER_MAX_WIDTH`) | `1920` | downscale wider screens; `0` = always native |
 | `--encoder auto\|hardware\|software` (`DALKER_ENCODER`) | `auto` | H.264 encoder: `auto` uses the GPU's encoder (Media Foundation with NVIDIA NVENC, Intel Quick Sync or AMD AMF on Windows, VA-API on Linux) and falls back to OpenH264 on the CPU when there is none or it fails; `hardware` never falls back; `software` is always OpenH264. The viewer's connection details show which one a session uses |
 | `--udp-port` | ephemeral | single UDP port for all WebRTC traffic |
-| `--public-ip` | – | extra host ICE candidate (repeatable); with `--udp-port` and no `--public-ip`, a `stun:` server is asked for it at startup, every 10 minutes and after a viewer fails to connect |
-| `--stun` | – | STUN/TURN server URL for non-LAN use (repeatable) |
+| `--public-ip` | – | extra host ICE candidate (repeatable); replaces the host's LAN addresses in what viewers are offered |
+| `--stun` (`DALKER_STUN`) | public servers | STUN/TURN server URL (repeatable), in place of the defaults: `stun:stun.cloudflare.com:3478`, then `stun:stun.l.google.com:19302`, `stun:stun.nextcloud.com:443`, `stun:global.stun.twilio.com:3478` and `stun:stun1`…`stun4.l.google.com:19302`. `off` = LAN only. Peer connections (the host's and the browser's) use the first two `stun:` servers and every TURN server; with `--udp-port` and no `--public-ip`, the host asks the servers in order for its public IP (at startup, every 10 minutes, after a viewer fails to connect) and offers it next to its LAN addresses |
 | `--max-sessions` | `2` | concurrent viewers |
 | `--session-hours` | `12` | how long a login stays valid |
 | `--no-tray` | – | hide the notification-area icon (Windows) or menu bar icon (macOS) |

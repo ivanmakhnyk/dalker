@@ -40,6 +40,52 @@ async fn mock_stream_roundtrip_udp_mux_nat1to1() {
     roundtrip(config, false).await;
 }
 
+/// A single UDP port with STUN (the Windows and Linux service default): the public address the
+/// STUN server reports is offered too, and viewers on the LAN still connect directly even
+/// though that address leads nowhere.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn mock_stream_roundtrip_udp_mux_with_stun() {
+    let port = std::net::UdpSocket::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let stun = fake_stun("203.0.113.7".parse().unwrap()).await;
+    let config = WebRtcConfig {
+        udp_port: Some(port),
+        ice_servers: vec![format!("stun:127.0.0.1:{stun}")],
+        ..Default::default()
+    };
+    roundtrip(config, false).await;
+}
+
+/// A STUN server on loopback that reports `ip` to everyone.
+async fn fake_stun(ip: std::net::IpAddr) -> u16 {
+    use webrtc::stun::message::{Message, Setter, BINDING_SUCCESS};
+    use webrtc::stun::xoraddr::XorMappedAddress;
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let port = socket.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let mut buf = [0u8; 1500];
+        while let Ok((n, from)) = socket.recv_from(&mut buf).await {
+            let mut req = Message::new();
+            req.raw = buf[..n].to_vec();
+            if req.decode().is_err() {
+                continue;
+            }
+            let mut resp = Message::new();
+            resp.transaction_id = req.transaction_id;
+            resp.typ = BINDING_SUCCESS;
+            resp.write_header();
+            XorMappedAddress { ip, port: 4242 }
+                .add_to(&mut resp)
+                .unwrap();
+            let _ = socket.send_to(&resp.raw, from).await;
+        }
+    });
+    port
+}
+
 /// An offer that can't be applied is refused with an error (and its peer connection closed).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn bad_offer_is_refused() {
@@ -95,7 +141,21 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
         }
     });
 
+    let stun_mux = config.udp_port.is_some()
+        && config.public_ips.is_empty()
+        && config.ice_servers.iter().any(|u| u.starts_with("stun:"));
     let engine = WebRtcEngine::new(config).await.unwrap();
+    if stun_mux {
+        // Asked in the background: wait for the answer.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while engine.public_ip().is_none() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no public IP from STUN"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
     let (control_tx, mut control_rx) = mpsc::unbounded_channel();
     let (clip_tx, clip_rx) = watch::channel(ClipboardState {
         available: true,
@@ -174,6 +234,16 @@ async fn roundtrip(mut config: WebRtcConfig, host_ends: bool) {
         answer_sdp.contains("H264"),
         "answer must negotiate H.264:\n{answer_sdp}"
     );
+    if let Some(ip) = engine.public_ip() {
+        assert!(
+            answer_sdp.contains(&format!(" {ip} ")) && answer_sdp.contains("typ srflx"),
+            "the public IP is offered:\n{answer_sdp}"
+        );
+        assert!(
+            answer_sdp.contains("typ host"),
+            "next to the host candidates"
+        );
+    }
     client
         .set_remote_description(RTCSessionDescription::answer(answer_sdp).unwrap())
         .await

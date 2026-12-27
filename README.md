@@ -215,6 +215,9 @@ use **Keys → Ctrl + Alt + Del**, then type the Windows password.
   bitrate (6000 kbit/s by default) every viewer gets, and the width wider screens are scaled down
   to (1920 pixels by default; 0 sends them at full size). Viewers can choose less for their own
   session. Open streams switch to new limits too.
+- **Connections from other networks** (on the same tab, **Use public STUN servers**): on by
+  default. See [Can I connect over the internet?](#questions) for what it does and what it
+  tells the server operators.
 - **AI Agents (MCP):** let AI assistants use the computer, with their own access tokens; see below.
 
 Changes apply within a few seconds; nothing needs a restart.
@@ -246,6 +249,16 @@ Dalker is made for your home or office network. To reach it from outside, connec
 first with a VPN (for example WireGuard or Tailscale), then use the same address. If you run a
 reverse proxy and can forward a UDP port on your router, see
 [Behind a reverse proxy](docs/guides/reverse-proxy.md).
+
+To help viewers on other networks connect directly, Dalker uses public STUN servers by default:
+`stun.cloudflare.com` first, then Google's `stun.l.google.com` if it doesn't answer, with
+`stun.nextcloud.com:443`, `global.stun.twilio.com` and Google's `stun1`–`stun4` as further
+fallbacks. The remote computer and each viewer's browser ask these servers for their public IP
+address, so the server operators see that address (nothing else: the picture and your input
+never pass through them). STUN alone does not get through every network; behind carrier-grade
+NAT or a strict firewall, use a VPN. To keep everything on your network, turn off
+**Use public STUN servers** in Dalker Settings, or set `DALKER_STUN=off` in the config file. Your
+own servers go in `DALKER_STUN` (comma-separated) and replace the defaults.
 
 **Is the connection encrypted?**
 The picture, your input, the clipboard and files travel encrypted (WebRTC). But the page itself,
