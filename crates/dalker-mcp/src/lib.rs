@@ -57,6 +57,12 @@ pub type FrameWatch = watch::Receiver<Option<Arc<RawFrame>>>;
 #[derive(Debug, Clone, PartialEq)]
 pub enum HostCommand {
     Input(InputEvent),
+    /// Mouse input (and the modifiers held for it) aimed at a screenshot of this monitor
+    /// generation. The input thread drops it when another generation is streamed.
+    AimedInput {
+        event: InputEvent,
+        generation: u64,
+    },
     /// Put this text on the host's clipboard, in order with the input.
     SetClipboard(String),
     /// The session is over: release what it holds.

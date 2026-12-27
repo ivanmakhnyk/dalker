@@ -47,6 +47,8 @@ struct MockDesktop {
     captured: AtomicU64,
     /// Captured frames come out malformed (their encoding fails).
     malformed: AtomicBool,
+    /// Another viewer switches to "right" once this many more aimed events were applied.
+    switch_after: Mutex<Option<usize>>,
 }
 
 impl MockDesktop {
@@ -66,6 +68,7 @@ impl MockDesktop {
             generation: AtomicU64::new(0),
             captured: AtomicU64::new(0),
             malformed: AtomicBool::new(false),
+            switch_after: Mutex::new(None),
         });
         let weak = Arc::downgrade(&me);
         let paired = injector.clone();
@@ -166,6 +169,25 @@ impl DesktopHandle for MockDesktop {
             HostCommand::Input(ev) => {
                 tracker.observe(&ev);
                 self.apply(&ev);
+            }
+            // As the agent's input thread: only for the monitor shown.
+            HostCommand::AimedInput { event, generation } => {
+                if generation != self.monitor_generation() {
+                    return;
+                }
+                tracker.observe(&event);
+                self.apply(&event);
+                let mut left = self.switch_after.lock().unwrap();
+                *left = left.map(|n| n - 1);
+                if *left == Some(0) {
+                    *left = None;
+                    for t in trackers.values_mut() {
+                        for ev in t.drain_release_events() {
+                            self.apply(&ev);
+                        }
+                    }
+                    self.select_monitor(Some("right")).unwrap();
+                }
             }
             HostCommand::SetClipboard(text) => {
                 let _ = self.clipboard.lock().unwrap().set_text(&text);
@@ -609,6 +631,67 @@ async fn a_screenshot_of_one_monitor_never_clicks_on_another() {
     assert!(ok(&r), "{}", text(&r));
     let r = call(&client, "click", serde_json::json!({"x": 10, "y": 10})).await;
     assert!(ok(&r), "{}", text(&r));
+}
+
+/// Another viewer switches monitors in the middle of a mouse action: the rest of it is
+/// cancelled, nothing of it reaches the new monitor and nothing stays held.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_switch_cancels_the_rest_of_a_mouse_action() {
+    let click = serde_json::json!({"x": 10, "y": 10, "count": 2, "modifiers": ["ctrl"]});
+    let drag = serde_json::json!({"from_x": 10, "from_y": 10, "to_x": 90, "to_y": 90});
+    let scroll = serde_json::json!({"direction": "down", "amount": 10});
+    for (tool, args, after) in [
+        // move, ctrl down, press, release | second click
+        ("click", click.clone(), 4),
+        // the switch lands while the button and ctrl are held
+        ("click", click, 3),
+        // move, press, 3 steps | the rest of the way
+        ("drag", drag, 5),
+        ("scroll", scroll, 3),
+        // The last event: the action is over, but its result is not certain.
+        ("mouse_move", serde_json::json!({"x": 10, "y": 10}), 1),
+    ] {
+        let (secret, rec) = token("e2e", "view,input");
+        let host = start(vec![rec]).await;
+        let client = connect(&host.url, &secret).await;
+        let r = call(&client, "screenshot", serde_json::json!({})).await;
+        assert!(ok(&r), "{}", text(&r));
+
+        *host.desktop.switch_after.lock().unwrap() = Some(after);
+        let r = call(&client, tool, args).await;
+        assert!(!ok(&r), "{tool} after {after}: {}", text(&r));
+        assert!(text(&r).contains("Take a screenshot"), "{}", text(&r));
+
+        let events = host.injector.events();
+        let mut held = BTreeSet::new();
+        for ev in &events {
+            let (what, down) = match ev {
+                InputEvent::MouseButton { button, down, .. } => (format!("{button:?}"), *down),
+                InputEvent::Key { code, down } => (code.clone(), *down),
+                _ => continue,
+            };
+            if down {
+                held.insert(what);
+            } else {
+                held.remove(&what);
+            }
+        }
+        assert!(held.is_empty(), "{tool} after {after} left {held:?} held");
+        // Beyond what was applied before the switch, only the releases made with it.
+        let releases = |evs: &[InputEvent]| {
+            evs.iter().all(|e| {
+                matches!(
+                    e,
+                    InputEvent::MouseButton { down: false, .. }
+                        | InputEvent::Key { down: false, .. }
+                )
+            })
+        };
+        assert!(
+            releases(&events[after..]),
+            "{tool} after {after}: {events:?}"
+        );
+    }
 }
 
 /// Waits until the published frame was captured under monitor generation `g`.

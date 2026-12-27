@@ -1200,6 +1200,9 @@ impl dalker_mcp::DesktopHandle for Agent {
     fn send(&self, id: u64, cmd: HostCommand) {
         let msg = match cmd {
             HostCommand::Input(ev) => ControlMessage::Input(ev),
+            HostCommand::AimedInput { event, generation } => {
+                ControlMessage::AimedInput { event, generation }
+            }
             HostCommand::SetClipboard(text) => ControlMessage::Clipboard(text),
             HostCommand::EndSession => ControlMessage::Closed,
         };
@@ -1557,9 +1560,10 @@ fn spawn_capture_thread(
 
 /// Keeps pointer input meant for one monitor off another. After a switch, pointer events
 /// (moves, clicks, scrolls) wait for the new monitor's first frame: until it is published,
-/// whoever sent them was still looking at the old monitor. A viewer also says which
-/// monitor generation it last saw, so its events aimed at the old monitor are dropped even
-/// after the new one is published. Keys are not tied to a position and always pass.
+/// whoever sent them was still looking at the old monitor. Viewers and AI agents also say
+/// which monitor generation they aimed at, so events for the old monitor are dropped even
+/// after the new one is published. Keys are not tied to a position and pass, unless they were
+/// aimed too (modifiers held for a click).
 struct PointerGate {
     /// The generation of the last frame published (set by the capture thread).
     visible: Arc<AtomicU64>,
@@ -1580,17 +1584,19 @@ impl PointerGate {
         self.current = self.current.max(generation);
     }
 
-    /// Whether `ev` may be applied; `seen` is the generation the viewer last saw, if it said.
-    fn admits(&self, ev: &InputEvent, seen: Option<u64>) -> bool {
+    /// Whether `ev` may be applied; `aimed` is the generation it was aimed at, if known.
+    fn admits(&self, ev: &InputEvent, aimed: Option<u64>) -> bool {
         let pointer = matches!(
             ev,
             InputEvent::MouseMove { .. }
                 | InputEvent::MouseButton { .. }
                 | InputEvent::Wheel { .. }
         );
-        !pointer
-            || (self.visible.load(Ordering::SeqCst) >= self.current
-                && seen.is_none_or(|g| g >= self.current))
+        if !pointer && aimed.is_none() {
+            return true;
+        }
+        self.visible.load(Ordering::SeqCst) >= self.current
+            && aimed.is_none_or(|g| g == self.current)
     }
 }
 
@@ -1641,7 +1647,7 @@ fn spawn_input_thread(
                 // Pointer input aimed at a monitor that is no longer streamed is dropped.
                 let msg = match msg {
                     ControlMessage::Input(ev) if !gate.admits(&ev, None) => continue,
-                    ControlMessage::ViewerInput { event, generation } => {
+                    ControlMessage::AimedInput { event, generation } => {
                         if !gate.admits(&event, Some(generation)) {
                             continue;
                         }
@@ -1684,7 +1690,7 @@ fn spawn_input_thread(
                         }
                     }
                     // Handled above.
-                    ControlMessage::SwitchMonitor { .. } | ControlMessage::ViewerInput { .. } => {}
+                    ControlMessage::SwitchMonitor { .. } | ControlMessage::AimedInput { .. } => {}
                 }
             }
         })
@@ -2068,7 +2074,7 @@ mod tests {
                     monitor: Some("B".into()),
                     generation: 1,
                 },
-                ControlMessage::ViewerInput {
+                ControlMessage::AimedInput {
                     event: mv(0.2),
                     generation: 0,
                 },
@@ -2095,15 +2101,15 @@ mod tests {
         feed(
             &control,
             vec![
-                ControlMessage::ViewerInput {
+                ControlMessage::AimedInput {
                     event: click(true, 0.3),
                     generation: 0,
                 },
-                ControlMessage::ViewerInput {
+                ControlMessage::AimedInput {
                     event: mv(0.4),
                     generation: 1,
                 },
-                ControlMessage::ViewerInput {
+                ControlMessage::AimedInput {
                     event: click(true, 0.4),
                     generation: 1,
                 },
@@ -2113,6 +2119,60 @@ mod tests {
         assert_eq!(
             rec.take(),
             ["move 0.4", "button true 0.4", "button false 0.5"]
+        );
+    }
+
+    /// The rest of an AI agent's drag, aimed at a screenshot of A, after a switch to B whose
+    /// frames are out already.
+    #[test]
+    fn a_drag_aimed_at_the_old_monitor_ends_with_the_switch() {
+        let rec = Recorder::default();
+        let (control, control_rx) = mpsc::unbounded_channel();
+        let (_display, display_rx) = watch::channel(None);
+        let (clipboard, _clipboard_rx) = std::sync::mpsc::channel();
+        spawn_input_thread(
+            Some(Box::new(rec.clone())),
+            control_rx,
+            display_rx,
+            PointerGate::new(Arc::new(AtomicU64::new(1))),
+            clipboard,
+        )
+        .unwrap();
+        let aimed = |event| ControlMessage::AimedInput {
+            event,
+            generation: 0,
+        };
+        let ctrl = |down| InputEvent::Key {
+            code: "ControlLeft".into(),
+            down,
+        };
+        feed(
+            &control,
+            vec![
+                aimed(ctrl(true)),
+                aimed(click(true, 0.1)),
+                ControlMessage::SwitchMonitor {
+                    monitor: Some("B".into()),
+                    generation: 1,
+                },
+                aimed(mv(0.2)),
+                aimed(click(false, 0.3)),
+                aimed(click(true, 0.3)),
+                aimed(InputEvent::Wheel { dx: 0.0, dy: 120.0 }),
+                aimed(ctrl(false)),
+                aimed(ctrl(true)),
+                ControlMessage::Input(InputEvent::ReleaseAll),
+            ],
+        );
+        assert_eq!(
+            rec.take(),
+            [
+                "key ControlLeft true",
+                "button true 0.1",
+                "button false 0.1",
+                "key ControlLeft false",
+                "monitor B"
+            ]
         );
     }
 

@@ -27,9 +27,10 @@ let statusKey = "viewer.status.disconnected";
 let statusParams = {};
 let lastRtt = null;
 let hostEncoder = null; // the host's last "encoder" message: { name, hardware }
-// The monitor generation of the frames the host is sending (its last "monitor_frame" message).
-// Pointer input carries it, so the host drops input aimed at a monitor it no longer streams.
-let shownGeneration = null;
+// Which monitor the picture on the screen shows. Pointer input carries its generation, so the
+// host drops input aimed at a monitor it no longer streams.
+const frameGenerations = new FrameGenerations();
+const shownGeneration = () => frameGenerations.current(performance.now());
 let hintTimer = null;
 let hintFadeTimer = null;
 // Why the host ended the session: the reason of its "session_end" message, until the
@@ -417,6 +418,7 @@ async function connect() {
   openFilesChannel();
 
   pc.ontrack = (ev) => {
+    frameGenerations.reset();
     video.srcObject = ev.streams[0] || new MediaStream([ev.track]);
     video.play().catch(() => {});
   };
@@ -555,7 +557,7 @@ function resetStats() {
   last = { bytes: 0, ts: 0, lost: 0, recv: 0 };
   lastRtt = null;
   hostEncoder = null;
-  shownGeneration = null;
+  frameGenerations.reset();
   for (const id of ["s-res", "s-fps", "s-bitrate", "s-rtt", "s-loss", "s-codec", "s-encoder", "s-route"]) {
     $(id).textContent = "–";
     $(id).className = "";
@@ -780,10 +782,21 @@ document.addEventListener("fullscreenchange", () => {
 
 let lastInputAt = Date.now(); // for "Prevent host sleep"
 const INPUT_TYPES = new Set(["mouse_move", "mouse_button", "wheel", "key", "text"]);
+if (video.requestVideoFrameCallback) {
+  const onFrame = (_, frame) => {
+    frameGenerations.present(frame.rtpTimestamp, performance.now());
+    shownGeneration();
+    video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
+}
 const POINTER_TYPES = new Set(["mouse_move", "mouse_button", "wheel"]);
 function send(msg) {
   if (!dc || dc.readyState !== "open") return;
-  if (shownGeneration !== null && POINTER_TYPES.has(msg.type)) msg = { ...msg, generation: shownGeneration };
+  if (POINTER_TYPES.has(msg.type)) {
+    if (msg.generation === undefined) msg = { ...msg, generation: shownGeneration() };
+    if (msg.generation === null) return; // no picture to point at yet
+  }
   dc.send(JSON.stringify(msg));
   if (INPUT_TYPES.has(msg.type)) lastInputAt = Date.now();
 }
@@ -888,7 +901,8 @@ function flushMove() {
 function queueMove(pos) {
   cursor = pos;
   if (!pendingMove) requestAnimationFrame(flushMove);
-  pendingMove = pos;
+  // The monitor pointed at is the one on the screen now, not when the message goes out.
+  pendingMove = { ...pos, generation: shownGeneration() };
 }
 
 // Touch gesture state (separated from mouse/pen so desktop behavior is untouched).
@@ -1411,7 +1425,7 @@ function onHostMessage(data) {
     }
     renderSettings();
   } else if (msg.type === "monitor_frame") {
-    if (Number.isSafeInteger(msg.generation)) shownGeneration = msg.generation;
+    frameGenerations.announce(msg.generation, msg.rtp, performance.now());
   } else if (msg.type === "encoder") {
     hostEncoder = { name: String(msg.name || ""), hardware: !!msg.hardware };
     renderEncoder();

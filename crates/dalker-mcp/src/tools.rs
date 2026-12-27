@@ -597,8 +597,9 @@ impl DalkerTools {
         );
         let mut state = session.state.lock().await;
         tri!(state.take_input());
-        let pt = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
-        tri!(session.input(InputEvent::MouseMove { x: pt.x, y: pt.y }));
+        let (pt, seen) = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
+        let moved = session.aimed_input(InputEvent::MouseMove { x: pt.x, y: pt.y }, seen);
+        tri!(session.finish_aimed(moved, seen).await);
         self.done(
             &session,
             &mut state,
@@ -645,12 +646,13 @@ impl DalkerTools {
         }
         let mut state = session.state.lock().await;
         tri!(state.take_input());
-        let pt = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
+        let (pt, seen) = tri!(state.point(session.desktop().as_ref(), p.x, p.y).await);
         let button: MouseButton = p.button.into();
+        let send = |ev| session.aimed_input(ev, seen);
         let run = async {
-            session.input(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
+            send(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
             for m in &mods {
-                session.input(InputEvent::Key {
+                send(InputEvent::Key {
                     code: m.clone(),
                     down: true,
                 })?;
@@ -662,14 +664,14 @@ impl DalkerTools {
                 if i > 0 {
                     tokio::time::sleep(ms(60)).await;
                 }
-                session.input(InputEvent::MouseButton {
+                send(InputEvent::MouseButton {
                     button,
                     down: true,
                     x: pt.x,
                     y: pt.y,
                 })?;
                 tokio::time::sleep(ms(20)).await;
-                session.input(InputEvent::MouseButton {
+                send(InputEvent::MouseButton {
                     button,
                     down: false,
                     x: pt.x,
@@ -677,14 +679,14 @@ impl DalkerTools {
                 })?;
             }
             for m in mods.iter().rev() {
-                session.input(InputEvent::Key {
+                send(InputEvent::Key {
                     code: m.clone(),
                     down: false,
                 })?;
             }
             Ok::<_, String>(())
         };
-        tri!(run.await);
+        tri!(session.finish_aimed(run.await, seen).await);
         let what = match count {
             2 => "double-clicked",
             3 => "triple-clicked",
@@ -721,14 +723,15 @@ impl DalkerTools {
         let mut state = session.state.lock().await;
         tri!(state.take_input());
         let desktop = Arc::clone(session.desktop());
-        let a = tri!(state.point(desktop.as_ref(), p.from_x, p.from_y).await);
-        let b = tri!(state.point(desktop.as_ref(), p.to_x, p.to_y).await);
+        let (a, seen) = tri!(state.point(desktop.as_ref(), p.from_x, p.from_y).await);
+        let (b, _) = tri!(state.point(desktop.as_ref(), p.to_x, p.to_y).await);
         let button: MouseButton = p.button.into();
         const STEPS: u32 = 12;
+        let send = |ev| session.aimed_input(ev, seen);
         let run = async {
-            session.input(InputEvent::MouseMove { x: a.x, y: a.y })?;
+            send(InputEvent::MouseMove { x: a.x, y: a.y })?;
             tokio::time::sleep(ms(30)).await;
-            session.input(InputEvent::MouseButton {
+            send(InputEvent::MouseButton {
                 button,
                 down: true,
                 x: a.x,
@@ -737,21 +740,21 @@ impl DalkerTools {
             tokio::time::sleep(ms(60)).await;
             for i in 1..=STEPS {
                 let t = i as f32 / STEPS as f32;
-                session.input(InputEvent::MouseMove {
+                send(InputEvent::MouseMove {
                     x: a.x + (b.x - a.x) * t,
                     y: a.y + (b.y - a.y) * t,
                 })?;
                 tokio::time::sleep(ms(16)).await;
             }
             tokio::time::sleep(ms(60)).await;
-            session.input(InputEvent::MouseButton {
+            send(InputEvent::MouseButton {
                 button,
                 down: false,
                 x: b.x,
                 y: b.y,
             })
         };
-        tri!(run.await);
+        tri!(session.finish_aimed(run.await, seen).await);
         let text = format!(
             "dragged from ({}, {}) to ({}, {})",
             p.from_x, p.from_y, p.to_x, p.to_y
@@ -784,12 +787,16 @@ impl DalkerTools {
         }
         let mut state = session.state.lock().await;
         tri!(state.take_input());
-        let at = match (p.x, p.y) {
-            (Some(x), Some(y)) => Some(tri!(state.point(session.desktop().as_ref(), x, y).await)),
+        let (at, seen) = match (p.x, p.y) {
+            (Some(x), Some(y)) => {
+                let (pt, seen) = tri!(state.point(session.desktop().as_ref(), x, y).await);
+                (Some(pt), seen)
+            }
             (None, None) => {
                 // The wheel turns under the pointer, on the monitor shown now.
+                let seen = session.desktop().monitor_generation();
                 tri!(state.mouse_allowed(session.desktop().as_ref()));
-                None
+                (None, seen)
             }
             _ => return fail("give both x and y, or neither"),
         };
@@ -800,18 +807,19 @@ impl DalkerTools {
             Direction::Left => (-120.0, 0.0),
             Direction::Right => (120.0, 0.0),
         };
+        let send = |ev| session.aimed_input(ev, seen);
         let run = async {
             if let Some(pt) = at {
-                session.input(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
+                send(InputEvent::MouseMove { x: pt.x, y: pt.y })?;
                 tokio::time::sleep(ms(20)).await;
             }
             for _ in 0..amount {
-                session.input(InputEvent::Wheel { dx, dy })?;
+                send(InputEvent::Wheel { dx, dy })?;
                 tokio::time::sleep(ms(15)).await;
             }
             Ok::<_, String>(())
         };
-        tri!(run.await);
+        tri!(session.finish_aimed(run.await, seen).await);
         let text = format!("scrolled {:?} {amount} notches", p.direction).to_lowercase();
         self.done(&session, &mut state, text, &p.after).await
     }

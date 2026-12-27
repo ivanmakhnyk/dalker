@@ -398,6 +398,11 @@ impl H264Encoder {
         }
     }
 
+    /// Drops the pictures the encoder may still hold; the next one starts a new stream.
+    pub fn restart(&mut self) {
+        self.backend = None;
+    }
+
     fn active_is_hardware(&self) -> bool {
         self.active.as_ref().is_some_and(|a| a.hardware)
     }

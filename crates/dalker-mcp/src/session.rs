@@ -181,6 +181,48 @@ impl Session {
         Ok(())
     }
 
+    /// Sends one event of a mouse action aimed at monitor `generation`, unless the host shows
+    /// another monitor by now.
+    pub(crate) fn aimed_input(&self, event: InputEvent, generation: u64) -> Result<(), String> {
+        if self.is_closed() {
+            return Err(ENDED.into());
+        }
+        if self.desktop.monitor_generation() != generation {
+            return Err(SWITCHED.into());
+        }
+        let event = event.sanitized();
+        self.desktop
+            .send(self.id, HostCommand::AimedInput { event, generation });
+        Ok(())
+    }
+
+    /// Ends a mouse action aimed at monitor `generation`, whose events were sent with
+    /// `result`: waits until they are applied. An action that failed, or that a monitor switch
+    /// may have cut short, leaves nothing held.
+    pub(crate) async fn finish_aimed(
+        &self,
+        result: Result<(), String>,
+        generation: u64,
+    ) -> Result<(), String> {
+        let result = match result {
+            Ok(()) => {
+                // The input thread drops events after a switch without a word, so look once
+                // it is through with them.
+                self.flush().await?;
+                if self.desktop.monitor_generation() == generation {
+                    return Ok(());
+                }
+                Err(SWITCHED.into())
+            }
+            e => e,
+        };
+        if !self.is_closed() {
+            self.input(InputEvent::ReleaseAll)?;
+            self.flush().await?;
+        }
+        result
+    }
+
     pub(crate) fn set_clipboard(&self, text: String) -> Result<(), String> {
         if self.is_closed() {
             return Err(ENDED.into());
@@ -202,6 +244,10 @@ impl Session {
     }
 }
 
+/// Why a mouse action stopped when the host switched monitors.
+const SWITCHED: &str = "the host switched to another monitor during this action, so it was \
+                        stopped and may be incomplete; what it held is released. Take a \
+                        screenshot before using the mouse";
 pub(crate) const ENDED: &str = "this AI agent session was ended on the host";
 
 impl State {
@@ -271,27 +317,30 @@ impl State {
         }
     }
 
-    /// The coordinate frame: the last full screenshot, or what a default one would be.
+    /// The coordinate frame: the last full screenshot, or what a default one would be. With the
+    /// monitor generation it shows.
     pub(crate) async fn coordinate_frame(
         &mut self,
         desktop: &dyn DesktopHandle,
-    ) -> Result<Frame, String> {
-        if let Some(f) = self.frame {
-            return Ok(f);
+    ) -> Result<(Frame, u64), String> {
+        if let (Some(f), Some(source)) = (self.frame, &self.frame_source) {
+            return Ok((f, source.generation));
         }
         let raw = self.latest_frame(desktop).await?;
-        Ok(Frame::fit(raw.width, raw.height, screen::DEFAULT_MAX_WIDTH))
+        let frame = Frame::fit(raw.width, raw.height, screen::DEFAULT_MAX_WIDTH);
+        Ok((frame, raw.source.generation))
     }
 
-    /// Model pixel coordinates → normalized point.
+    /// Model pixel coordinates → normalized point, and the monitor generation it is on.
     pub(crate) async fn point(
         &mut self,
         desktop: &dyn DesktopHandle,
         x: f64,
         y: f64,
-    ) -> Result<NormPoint, String> {
+    ) -> Result<(NormPoint, u64), String> {
         self.mouse_allowed(desktop)?;
-        self.coordinate_frame(desktop).await?.to_norm(x, y)
+        let (frame, generation) = self.coordinate_frame(desktop).await?;
+        Ok((frame.to_norm(x, y)?, generation))
     }
 
     /// Refuses mouse input while the host shows another monitor than the model last saw.
